@@ -11,7 +11,7 @@ ApplicationWindow {
     minimumWidth: 480
     minimumHeight: 320
     visible: false
-    title: "Moonscape"
+    title: backend.catalog[backend.options.scene].name
     color: "#030509"
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent

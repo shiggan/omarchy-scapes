@@ -124,7 +124,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 TabButton { text: qsTr("Scene") }
                 TabButton { text: qsTr("Displays") }
-                TabButton { text: qsTr("Playback") }
+                TabButton { enabled: !win.description.still; text: qsTr("Playback") }
             }
             ScrollView {
                 Layout.fillHeight: true
