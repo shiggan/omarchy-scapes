@@ -1,65 +1,88 @@
-![Moonscape with the sun crossing the lunar highlands](previews/waxing.png)
+# Scapes
 
-# Moonscape
+![Auralis over a dark ridgeline](previews/auralis.png)
 
-A real-time lunar wallpaper for Omarchy and Hyprland. A ten-minute cycle moves sunlight across the near side of the Moon. As daylight recedes, cool earthshine reveals the unlit surface and the surrounding stars brighten. [New moon](previews/new.png) · [Full moon](previews/lit.png)
+Scapes is a panoramic wallpaper manager for Wayland and Omarchy. One editor arranges the displays, including the physical gaps between them. The running wallpaper draws each display's share of a scene on its own background surface. The optional Omarchy service starts Scapes with the shell and adds nothing to the bar or tray.
 
-## Using it
+## Build and run
 
-Launch **Moonscape** from the app launcher to turn the wallpaper on. Launch it again to return to the underlying desktop background. Moonscape spans the connected screens and accepts no clicks or keystrokes in wallpaper mode. It runs until stopped or logged out. It leaves existing wallpaper services running, so an underlying video may still consume resources.
-
-Try a one-minute cycle in a window with `moonscape --preview --duration 60`. Run `moonscape` directly to start in the foreground, `moonscape --stop` to stop or `moonscape --toggle` for the launcher behaviour.
-
-| Preview key | Action |
-| --- | --- |
-| Space | Pause or resume |
-| Left / Right | Step back or forward by an eighth of a cycle |
-| N / F | Jump to new or full moon |
-| ? | Show or hide shortcuts |
-| Q | Quit the preview |
-
-## Arrange the wallpaper
-
-![Moonscape editor showing the hidden central strip between two virtual screens](previews/configure.png)
-
-Run `./build/moonscape --configure` from this checkout or `moonscape --configure` after installation. The editor previews the complete desktop. **Save** writes the configuration. Restart the wallpaper to use the new framing. The editor leaves your compositor settings unchanged.
-
-1. Open **Displays**. The initial layout uses the compositor’s logical pixels, including scaling and rotation. Drag panels or enter their visible widths, heights and offsets. **Rotate 90°** adds a clockwise physical turn relative to the compositor's orientation. Skip this if a portrait screen already appears upright.
-2. For a split canvas, measure from the last lit pixel of one display to the first lit pixel of the next, including the bezels. Enter that gap and choose **Build measured row**. This starts a new, top-aligned row using estimated physical sizes. Check the visible widths and heights with a ruler and adjust the offsets in millimetres. For two 600 mm wide panels separated by 40 mm, set their left positions to 0 and 640. The 40 mm strip of sky between them stays hidden. **Reveal gaps** shows the missing portions in the editor.
-3. Open **Moon** and choose **Top half** to place the equator at the bottom and span the canvas width. A wide layout may crop the top too. Scroll to zoom out or drag to reframe. Adjust the rotation and lighting, then use **Playback** for timing and render resolution.
-
-Each output gets a separate [Wayland background surface](https://wayland.app/protocols/wlr-layer-shell-unstable-v1) sampling its part of the same scene. All outputs share one animation clock. The layout is saved by connector name. When the set of connectors differs, the wallpaper uses the detected layout. **Use detected layout** followed by **Save** removes custom placement.
-
-The editor follows the [wallpaper cutter](https://github.com/renanmt/omarchy-wallpaper-cutter) approach to physical spacing. For other live scenes, [DisplayLayout](src/displaylayout.cpp) handles detection and saved geometry, [PanelCanvas](src/PanelCanvas.qml) hosts arbitrary preview content, and [Layout.js](src/Layout.js) maps each panel to a normalised rectangle within the full scene. The Moon shader samples that rectangle directly, avoiding a desktop-sized texture.
-
-## Customising the scene
-
-Edit `~/.config/moonscape/config.ini` and restart Moonscape. The [sample settings](config.ini) show the defaults. Each setting in the table also accepts a command-line override, and `--config PATH` selects a different file.
-
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| duration | 600 | Seconds per cycle, 1 to 31536000 |
-| resolution | native | Render at screen resolution or use dimensions such as 1920x1080 or 3840x2160 |
-| fps | 12 | Maximum updates per second, 1 to 60 |
-| diameter | 0.64 | Fraction of the shorter canvas dimension, 0.05 to 32 |
-| centerX, centerY | 0.5, 0.5 | Centre in canvas widths and heights from the top left, −10 to 10 |
-| angle | 0 | Clockwise rotation in degrees from the original tilt, −360 to 360 |
-| phase | 0.34 | Starting point in the cycle. New at 0 or 1, full at 0.5 |
-| earthshine | 0.20 | Light on the night side, 0 to 1 |
-| stars | 1 | Star brightness, 0 to 3 |
-
-The display mode stays the same. An explicit resolution renders each output to its own intermediate texture and scales it to the screen while keeping the Moon round. Match the display aspect ratio for even sampling. Higher resolutions cost GPU time and memory. The projected lunar surface is 3072 pixels across at source. Use a lower frame rate to save power on slower cycles.
-
-The animation uses elapsed time, so a compositor that suspends drawing can skip frames without slowing the cycle. The sky is procedural and the orbit is illustrative. [NASA data and terrain preparation](ASSETS.md) describe the elevation and colour maps. Both textures and the shader are embedded in the executable.
-
-## Build and test on Arch
-
-Install base-devel, cmake, qt6-base, qt6-declarative, qt6-shadertools, qt6-svg, qt6-wayland and layer-shell-qt. Use a GPU-enabled Qt Quick backend for the live scene.
+On Arch, install base-devel, cmake, qt6-base, qt6-declarative, qt6-shadertools, qt6-svg, qt6-wayland and layer-shell-qt. Use a GPU-enabled Qt Quick backend. The tests run offscreen and use Unix sockets for mock Hyprland events.
 
 ```sh
 bin/test
-./build/moonscape --preview
+./build/scapes --configure
+./build/scapes --preview --scene auralis --kp 7 --steve 2
+./build/scapes --preview --scene vesper --mistPalette 2
+```
+
+The launcher opens the editor. Choose a scene and **Save**. A running wallpaper reloads its settings. When stopped, launch it with `scapes` or the launcher's **Toggle wallpaper** action. Use `scapes --stop` or `scapes --toggle` from a terminal. The wallpaper accepts no clicks or keystrokes and leaves other background services running.
+
+```sh
 cmake --install build --prefix ~/.local
 ```
 
-The tests run offscreen and need Unix sockets for mock Hyprland events. Use the preview to inspect the actual GPU rendering. To initialise a fresh user configuration without overwriting existing settings, run `mkdir -p ~/.config/moonscape` and `cp -n config.ini ~/.config/moonscape/`.
+Keep the installed scene directory alongside the application under the same prefix. The new executable is `scapes`. Stop an older `moonscape` wallpaper before switching. Scapes reads the old Moonscape configuration if its own file is absent and writes to `~/.config/scapes/config.ini`. The old file is left in place.
+
+### Optional Omarchy session service
+
+After installing the app, ensure `scapes` is on the shell's PATH. With any manual wallpaper instance stopped, install the service from this checkout.
+
+```sh
+omarchy plugin validate plugin/shiggan.scapes
+mkdir -p ~/.config/omarchy/plugins
+cp -R plugin/shiggan.scapes ~/.config/omarchy/plugins/
+omarchy plugin enable shiggan.scapes
+```
+
+Use `omarchy plugin disable shiggan.scapes` to unload it. The service owns only the renderer process it started. It has no bar widget. The desktop launcher and `scapes --configure` still work independently.
+
+## Arrange displays
+
+![The Scapes editor with an aurora across two displays](previews/configure.png)
+
+Open **Displays** to start from the compositor's logical sizes, positions and rotations. Drag panels or enter exact coordinates. The rotation button adds another clockwise turn for a physically turned panel. These edits affect only wallpaper framing.
+
+For a split canvas, measure from one lit edge to the next, including both bezels. Enter the gap and choose **Build measured row**. Check the estimated visible dimensions with a ruler and refine the positions in millimetres. Two 600 mm panels separated by 40 mm have left positions of 0 and 640. The missing 40 mm strip stays hidden. **Reveal gaps** shows the omitted area in the editor.
+
+Custom layouts follow connector names. A different set of connectors temporarily uses the detected layout. Choose **Use detected layout** and save to clear custom placement.
+
+## Choose a scene
+
+### Auralis
+
+Choose the northern or southern view. Drag vertically to reframe the sky. Scroll to change activity. The scene uses folded, moving curtains, fine rays, a procedural star field and mountain silhouettes. The two hemispheres offer different compositions. The controls are artistic approximations without location, live data or forecasts.
+
+- **Kp** ranges from 0 to 9. It represents global magnetic disturbance and drives brightness and movement here. **Particle energy** separately changes how deep the light extends. See [NOAA's aurora tutorial](https://www.spaceweather.gov/content/aurora-tutorial).
+- Excited oxygen produces red high above the green emission layer. More energetic electrons can penetrate deeper, where nitrogen adds pink and violet along the lower edge. [NASA explains the colours](https://science.nasa.gov/sun/auroras/).
+- **Haze** softens the curtains. **Moonlight** lifts the shadows and fades the stars.
+- **STEVE** draws a distinct mauve arc with intermittent green pickets. Choose off, occasional or always visible. Occasional mode fades in and out once per cycle. [Background on STEVE](https://en.wikipedia.org/wiki/STEVE).
+
+### Vesper
+
+![Vesper's Moonstone mist](previews/vesper.png)
+
+Drag the light and scroll to change the scale of the moving layers. Start with Silk for narrow filaments, Fog for a soft bank, or Eddy for turbulent swirls. Adjust density, wisps, curl, signed drift and floating motes individually. The Moonstone, Embers, Sea glass and Orchid palettes work with every preset.
+
+### Pictures
+
+Choose **Span all displays** for a panorama or **One per display** for separate local files. Select a file for each connector. Fill crops the edges while Fit keeps the whole image. Drag to adjust the crop and scroll to zoom. Framing controls are shared across the chosen images. Files remain in their original locations. Missing files need to be selected again.
+
+### Moonscape
+
+![Waxing Moon](previews/waxing.png)
+
+Drag the Moon, scroll to zoom or choose **Top half** to align the equator with the lower edge and fill the width. Wide canvases can crop the top as well. Adjust rotation, phase, earthshine and stars. The light sweeps over [NASA-derived terrain](scenes/moonscape/ASSETS.md). See [new moon](previews/new.png) and [full moon](previews/lit.png).
+
+## Playback and configuration
+
+The default cycle lasts 600 seconds at up to 12 updates per second. Playback allows 1–31536000 seconds and 1–60 fps. Native renders at each output's size. An explicit resolution such as 1920x1080 sets an intermediate texture size per animated output. Lower it or reduce the frame rate to conserve power. Still pictures need no animation.
+
+In preview, Space pauses, Left and Right step through the cycle, ? opens help and Q quits. Moonscape adds N for new and F for full. Use `scapes --help` for overrides and `--config PATH` for an existing custom file. Command-line overrides continue to take precedence on reload. See the [sample configuration](config.ini).
+
+## Scene packages
+
+The [manager](src/) handles the clock, [display geometry](src/displaylayout.cpp), [interactive canvas](src/PanelCanvas.qml), settings and per-output windows. Each folder in [scenes](scenes/) provides its own renderer, controls, parameter definitions and assets. The [service](plugin/shiggan.scapes/) only starts and stops the external process.
+
+To add a scene, give it a directory containing a scene.json manifest, Scene.qml and Controls.qml. The directory name is its id. Supply a name, hint and parameters. Numeric parameters use [default, minimum, maximum] and strings use [default]. Keys must be unique across packages. Set still to true for static content. Scapes loads trusted QML from the build or installation directory. Rebuild after editing packages so CMake copies assets and compiles fragment shaders.
+
+Renderers receive scene.options, scene.phase, scene.aspect, scene.viewport and scene.turn. The viewport holds the normalised offset and size inside the full composition. Use [the shared shader functions](scenes/shared/field.glsl) to recover continuous coordinates. Controls read editor.options, call editor.change with updated fields and can implement pan, zoom and validate. See [Vesper](scenes/vesper/) for a complete example.
