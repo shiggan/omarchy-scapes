@@ -1,6 +1,10 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
+        <file>Layout.js</file>
+        <file>Scene.qml</file>
+        <file>Editor.qml</file>
+        <file>PanelCanvas.qml</file>
         <file alias="moonscape.svg">../share/moonscape.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>

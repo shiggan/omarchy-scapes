@@ -9,10 +9,14 @@ Icon=moonscape
 Terminal=false
 Categories=Utility;
 StartupWMClass=moonscape
-Actions=Preview;
+Actions=Configure;Preview;
 
 [Desktop Action Preview]
 Name=Preview
 Name[da]=Forhåndsvisning
 Name[ar]=معاينة
 Exec=moonscape --preview
+
+[Desktop Action Configure]
+Name=Configure
+Exec=moonscape --configure

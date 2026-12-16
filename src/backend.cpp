@@ -1,6 +1,8 @@
 #include "backend.h"
+#include "displaylayout.h"
 #include <QCommandLineParser>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSettings>
 #include <cmath>
@@ -9,27 +11,61 @@ QString Settings::read(const QString &path, const QCommandLineParser &parser) {
     QSettings ini(path, QSettings::IniFormat);
     if (QFileInfo::exists(path) && !QFileInfo(path).isReadable())
         return "Cannot read " + path;
-    for (auto key : ini.allKeys())
-        if (!QStringList{"duration", "phase", "diameter", "earthshine", "stars", "fps", "resolution"}
-                 .contains(key))
+    auto fields = values();
+    for (auto key : ini.allKeys()) {
+        if (key == "layout") {
+            const auto doc = QJsonDocument::fromJson(ini.value(key).toByteArray());
+            layout = doc.toVariant().toList();
+            if (!doc.isArray() || !DisplayLayout::valid(layout))
+                return "Invalid monitor layout";
+        } else if (fields.contains(key)) {
+            fields[key] = ini.value(key);
+        } else {
             return "Unknown setting: " + key;
+        }
+    }
     if (ini.status() != QSettings::NoError)
         return "Invalid configuration in " + path;
-    auto value = [&](QString key, QString fallback) {
-        return parser.isSet(key) ? parser.value(key) : ini.value(key, fallback).toString();
-    };
+    for (const auto &key : parser.optionNames())
+        if (fields.contains(key))
+            fields[key] = parser.value(key);
+    return parse(fields);
+}
+
+QVariantMap Settings::values() const {
+    return {{"duration", duration},
+            {"fps", fps},
+            {"phase", start},
+            {"stars", stars},
+            {"earthshine", earthshine},
+            {"diameter", diameter},
+            {"centerX", centerX},
+            {"centerY", centerY},
+            {"angle", angle},
+            {"resolution", resolution.isValid()
+                               ? QString("%1x%2").arg(resolution.width()).arg(resolution.height())
+                               : "native"}};
+}
+
+QString Settings::parse(const QVariantMap &input) {
     double rate = fps;
     struct Number {
         QString key;
         double &target;
         double low, high;
     };
-    const Number fields[] = {{"duration", duration, 1, 31536000}, {"phase", start, 0, 1},
-                             {"diameter", diameter, .05, .98},    {"stars", stars, 0, 3},
-                             {"earthshine", earthshine, 0, 1},    {"fps", rate, 1, 60}};
+    const Number fields[] = {{"duration", duration, 1, 31536000},
+                             {"phase", start, 0, 1},
+                             {"centerX", centerX, -10, 10},
+                             {"centerY", centerY, -10, 10},
+                             {"angle", angle, -360, 360},
+                             {"diameter", diameter, .05, 32},
+                             {"stars", stars, 0, 3},
+                             {"earthshine", earthshine, 0, 1},
+                             {"fps", rate, 1, 60}};
     for (auto field : fields) {
         bool ok;
-        double v = value(field.key, QString::number(field.target)).toDouble(&ok);
+        double v = input.value(field.key).toDouble(&ok);
         if (!ok || !std::isfinite(v) || v < field.low || v > field.high)
             return QString("Expected %1 between %2 and %3").arg(field.key).arg(field.low).arg(field.high);
         field.target = v;
@@ -37,7 +73,7 @@ QString Settings::read(const QString &path, const QCommandLineParser &parser) {
     if (rate != std::floor(rate))
         return "Expected a whole number for fps";
     fps = int(rate);
-    QString res = value("resolution", "native").toLower();
+    QString res = input.value("resolution").toString().toLower();
     if (res == "native") {
         resolution = {};
     } else {
@@ -50,8 +86,39 @@ QString Settings::read(const QString &path, const QCommandLineParser &parser) {
     return {};
 }
 
-Backend::Backend(Settings options, bool wallpaper)
-    : settings(options), background(wallpaper), current(wrap(options.start)) {
+QVariantList Backend::detected() const { return DisplayLayout::detected(); }
+QVariantList Backend::measuredRow(int gap) const { return DisplayLayout::measuredRow(gap); }
+
+QVariantList Backend::panels() const { return DisplayLayout::resolve(settings.layout, detected()); }
+
+QString Backend::save(const QVariantMap &options, const QVariantList &layout) {
+    Settings next;
+    if (auto error = next.parse(options); !error.isEmpty())
+        return error;
+    if (!DisplayLayout::valid(layout))
+        return "Invalid monitor layout";
+    QSettings ini(configPath, QSettings::IniFormat);
+    const auto fields = next.values();
+    for (auto it = fields.begin(); it != fields.end(); ++it)
+        ini.setValue(it.key(), it.value());
+    if (layout == detected() || layout.isEmpty())
+        ini.remove("layout");
+    else
+        ini.setValue("layout", QJsonDocument::fromVariant(layout).toJson(QJsonDocument::Compact));
+    ini.sync();
+    return ini.status() == QSettings::NoError ? QString() : "Cannot write " + configPath;
+}
+
+void Backend::setTiming(double duration, int fps) {
+    if (duration < 1 || fps < 1 || fps > 60)
+        return;
+    settings.duration = duration;
+    timer.setInterval(qRound(1000.0 / fps));
+    seek(current);
+}
+
+Backend::Backend(Settings options, bool wallpaper, QString path)
+    : configPath(path), settings(options), background(wallpaper), current(wrap(options.start)) {
     clock.start();
     timer.setSingleShot(true);
     timer.setTimerType(Qt::PreciseTimer);
@@ -59,9 +126,7 @@ Backend::Backend(Settings options, bool wallpaper)
     connect(&timer, &QTimer::timeout, this, &Backend::tick);
 }
 
-double Backend::wrap(double phase) {
-    return phase - std::floor(phase);
-}
+double Backend::wrap(double phase) { return phase - std::floor(phase); }
 
 void Backend::tick() {
     current = wrap(settings.start + clock.elapsed() / (1000. * settings.duration));

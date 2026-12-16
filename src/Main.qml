@@ -1,3 +1,4 @@
+import "Layout.js" as Geometry
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -27,26 +28,16 @@ ApplicationWindow {
     Shortcut { sequence: "N"; enabled: !backend.wallpaper; onActivated: backend.seek(0) }
     Shortcut { sequence: "F"; enabled: !backend.wallpaper; onActivated: backend.seek(.5) }
 
-    Image { id: surface; visible: false; source: "qrc:/surface.jpg"; mipmap: true }
-    Image { id: terrain; visible: false; source: "qrc:/terrain.png"; mipmap: true }
-    ShaderEffect {
+    property string outputName
+    readonly property var output: backend.wallpaper
+        ? backend.panels.find(p => p.name === outputName) : null
+    Scene {
         anchors.fill: parent
-        property real phase: backend.phase
-        property real aspect: width / Math.max(1, height)
-        property real diameter: backend.diameter
-        property real earthshine: backend.earthshine
-        property real stars: backend.stars
-        property var albedo: surface
-        property var relief: terrain
-        fragmentShader: "qrc:/src/sky.frag.qsb"
-        blending: false
-        layer.enabled: backend.resolution.width > 0
-        layer.textureSize: backend.resolution
-        layer.smooth: true
-        onStatusChanged: if (status === ShaderEffect.Error) {
-            console.error(log)
-            Qt.exit(1)
-        }
+        options: backend.options
+        panel: win.output || {x: 0, y: 0, width: width, height: height, rotation: 0}
+        canvas: win.output ? Geometry.bounds(backend.panels) : Qt.rect(0, 0, width, height)
+        compensate: backend.wallpaper
+        fullSize: true
     }
 
     Popup {

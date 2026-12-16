@@ -6,6 +6,10 @@ layout(std140,binding = 0) uniform Params {
     float qt_Opacity;
     float phase;
     float aspect;
+    vec4 viewport;
+    vec2 center;
+    float angle;
+    float turn;
     float diameter;
     float earthshine;
     float stars;
@@ -38,14 +42,19 @@ vec3 field(vec2 p, float scale, float exposure, float pixel) {
 }
 
 void main() {
-    vec2 p = (qt_TexCoord0-.5)*vec2(aspect,1.);
+    vec2 local = qt_TexCoord0;
+    if (turn == 90.) local = vec2(1.-local.y, local.x);
+    if (turn == 180.) local = 1.-local;
+    if (turn == 270.) local = vec2(local.y, 1.-local.x);
+    vec2 desktop = viewport.xy + local*viewport.zw;
+    vec2 p = (desktop-.5)*vec2(aspect,1.);
     float pixel = fwidth(p.y);
     float a = phase*tau;
     vec2 sun = vec2(sin(a),-cos(a));
     float lit = .5+.5*sun.y;
     float night = pow(1.-lit,2.);
     float radius = .5*diameter*min(1.,aspect);
-    vec2 q = p / radius;
+    vec2 q = (desktop-center)*vec2(aspect,1.) / radius;
     float r = length(q);
     float aa = pixel/radius;
     vec3 sky = vec3(0.);
@@ -66,7 +75,8 @@ void main() {
     vec3 moon = vec3(0.);
     if (r < 1.+aa) {
         // Tilt the entire disc including the light path.
-        vec2 m = mat2(.970296,.241922,-.241922,.970296)*q;
+        float tilt = radians(14.-angle);
+        vec2 m = mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt))*q;
         vec2 uv = .5+.5*m;
         vec3 base = texture(albedo,uv).rgb;
         vec3 angles = (texture(relief,uv).rgb*255.-128.)/127.;

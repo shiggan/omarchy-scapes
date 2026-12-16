@@ -15,6 +15,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "displaylayout.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -169,6 +170,53 @@ class MoonscapeTests : public QObject {
 
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void splitCanvasEditor() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("config.ini");
+        Theme theme(dir.path());
+        Backend backend({}, false, path);
+        QQmlApplicationEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Editor.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVariantMap left{{"name","DP-1"}, {"width",600}, {"height",340}, {"x",-600},
+                         {"y",0}, {"rotation",0}, {"unit","mm"}};
+        QVariantMap right{{"name","DP-2"}, {"width",340}, {"height",600}, {"x",50},
+                          {"y",-100}, {"rotation",90}, {"unit","mm"}};
+        QVariantList layout{left, right};
+        QVERIFY(window->setProperty("panels", layout));
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *stage = window->findChild<QQuickItem *>("stage");
+        QVERIFY(stage);
+        QCOMPARE(stage->property("canvas").toRectF(), QRectF(-600,-100,990,600));
+        auto *half = window->findChild<QQuickItem *>("half");
+        auto *save = window->findChild<QQuickItem *>("save");
+        auto *tabs = window->findChild<QQuickItem *>("tabs");
+        QVERIFY(half && save && tabs);
+        QVERIFY(QMetaObject::invokeMethod(half, "click"));
+        tabs->setProperty("currentIndex", 1);
+        QVERIFY(QMetaObject::invokeMethod(save, "click"));
+        QVERIFY2(QFileInfo::exists(path), qPrintable(window->property("message").toString()));
+        QCommandLineParser parser;
+        QVERIFY(parser.parse({"moonscape"}));
+        Settings loaded;
+        QCOMPARE(loaded.read(path,parser), QString());
+        QCOMPARE(loaded.centerY, 1.);
+        QCOMPARE(loaded.diameter, 1.65);
+        QCOMPARE(loaded.layout, layout);
+        QCOMPARE(DisplayLayout::resolve(layout, {right,left}), QVariantList({right,left}));
+        QCOMPARE(DisplayLayout::resolve(layout, {right}), QVariantList({right}));
+        QVERIFY(!DisplayLayout::valid({left,left}));
+        right["width"] = 0;
+        QVERIFY(!DisplayLayout::valid({right}));
+        QCOMPARE(warnings.size(), 0);
+    }
 
     void settingsAndOverrides() {
         QTemporaryDir dir;

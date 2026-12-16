@@ -49,7 +49,11 @@ int main(int argc, char *argv[]) {
     parser.setApplicationDescription("Render the lunar cycle on the Wayland background layer.");
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addOptions({{"preview", "Open a preview window. Press ? for shortcuts."},
+    parser.addOptions({{"configure", "Arrange displays and edit the wallpaper."},
+                       {"centerX", "Horizontal centre in canvas widths.", "fraction"},
+                       {"centerY", "Vertical centre in canvas heights.", "fraction"},
+                       {"angle", "Clockwise rotation in degrees.", "degrees"},
+                       {"preview", "Open a preview window. Press ? for shortcuts."},
                        {"toggle", "Start or stop the wallpaper."},
                        {"stop", "Stop the wallpaper."},
                        {"config", "Read settings from this file.", "path", config},
@@ -61,11 +65,13 @@ int main(int argc, char *argv[]) {
                        {"stars", "Star brightness, 0 to 3 (1).", "value"},
                        {"fps", "Frame rate limit, 1 to 60 (12).", "rate"}});
     parser.process(app);
-    if (!parser.positionalArguments().isEmpty() ||
-        int(parser.isSet("preview")) + parser.isSet("stop") + parser.isSet("toggle") > 1)
+    const int modes = int(parser.isSet("configure")) + parser.isSet("preview") +
+                      parser.isSet("stop") + parser.isSet("toggle");
+    if (!parser.positionalArguments().isEmpty() || modes > 1)
         parser.showHelp(1);
 
-    const bool wallpaper = !parser.isSet("preview");
+    const bool editor = parser.isSet("configure");
+    const bool wallpaper = !editor && !parser.isSet("preview");
     QLocalServer server;
     if (wallpaper) {
         const auto socket =
@@ -113,36 +119,67 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     Theme theme;
-    Backend backend(settings, wallpaper);
+    Backend backend(settings, wallpaper, path);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
-    engine.load(QUrl("qrc:/Main.qml"));
-    if (engine.rootObjects().isEmpty())
-        return 1;
-
-    auto *view = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (!view)
-        return 1;
+    auto watchScreen = [&](QScreen *screen) {
+        QObject::connect(screen, &QScreen::geometryChanged, &backend, &Backend::displaysChanged);
+    };
+    for (auto *screen : app.screens())
+        watchScreen(screen);
+    QHash<QScreen *, QQuickWindow *> windows;
+    auto openWindow = [&](QScreen *screen) {
+        const auto count = engine.rootObjects().size();
+        engine.load(QUrl(editor ? "qrc:/Editor.qml" : "qrc:/Main.qml"));
+        if (engine.rootObjects().size() == count)
+            return false;
+        auto *view = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
+        if (!view)
+            return false;
+        if (wallpaper) {
+            windows.insert(screen, view);
+            view->setProperty("outputName", screen->name());
+            using Layer = LayerShellQt::Window;
+            view->setFlags(Qt::FramelessWindowHint | Qt::WindowTransparentForInput |
+                           Qt::WindowDoesNotAcceptFocus);
+            view->setScreen(screen);
+            view->resize(screen->size());
+            auto *layer = Layer::get(view);
+            layer->setScreen(screen);
+            layer->setScope("moonscape");
+            layer->setLayer(Layer::LayerBackground);
+            layer->setAnchors(Layer::Anchors(Layer::AnchorTop) | Layer::AnchorBottom | Layer::AnchorLeft |
+                              Layer::AnchorRight);
+            layer->setExclusiveZone(-1);
+            layer->setKeyboardInteractivity(Layer::KeyboardInteractivityNone);
+            layer->setActivateOnShow(false);
+        }
+        QObject::connect(view, &QQuickWindow::frameSwapped, &backend, &Backend::framePresented);
+        view->show();
+        return true;
+    };
     if (wallpaper) {
-        using Layer = LayerShellQt::Window;
-        view->setFlags(Qt::FramelessWindowHint | Qt::WindowTransparentForInput |
-                       Qt::WindowDoesNotAcceptFocus);
-        view->resize(app.primaryScreen()->size());
-        auto *layer = Layer::get(view);
-        layer->setScope("moonscape");
-        layer->setLayer(Layer::LayerBackground);
-        layer->setAnchors(Layer::Anchors(Layer::AnchorTop) | Layer::AnchorBottom | Layer::AnchorLeft |
-                          Layer::AnchorRight);
-        layer->setExclusiveZone(-1);
-        layer->setKeyboardInteractivity(Layer::KeyboardInteractivityNone);
-        layer->setActivateOnShow(false);
+        app.setQuitOnLastWindowClosed(false);
+        for (auto *screen : app.screens())
+            if (!openWindow(screen))
+                return 1;
+    } else if (!openWindow(nullptr)) {
+        return 1;
     }
-    QObject::connect(view, &QQuickWindow::frameSwapped, &backend, &Backend::framePresented);
-    view->show();
+    QObject::connect(&app, &QGuiApplication::screenAdded, &engine, [&](QScreen *screen) {
+        watchScreen(screen);
+        emit backend.displaysChanged();
+        if (wallpaper && !openWindow(screen))
+            app.exit(1);
+    });
+    QObject::connect(&app, &QGuiApplication::screenRemoved, &engine, [&](QScreen *screen) {
+        delete windows.take(screen);
+        emit backend.displaysChanged();
+    });
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
