@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Moonscape
+Comment=One line on what it does
+Exec=moonscape %f
+Icon=moonscape
+Terminal=false
+Categories=Utility;
+StartupWMClass=moonscape
