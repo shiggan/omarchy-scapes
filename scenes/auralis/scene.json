@@ -1,0 +1,10 @@
+{
+  "name": "Auralis",
+  "hint": "Drag vertically to change the view. Scroll to adjust activity.",
+  "parameters": {
+    "kp": [5, 0, 9], "particleEnergy": [0.52, 0, 1],
+    "south": [0, 0, 1], "moonlight": [0.18, 0, 1],
+    "haze": [0.15, 0, 1], "elevation": [0, -0.25, 0.45],
+    "steve": [1, 0, 2]
+  }
+}

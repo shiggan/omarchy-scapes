@@ -51,7 +51,7 @@ foreach(file IN LISTS scene_files)
   if(file MATCHES "[.]frag$")
     add_custom_command(OUTPUT "${output}.qsb"
       COMMAND Qt6::qsb --qt6 -o "${output}.qsb" "${CMAKE_SOURCE_DIR}/${file}"
-      DEPENDS "${file}" VERBATIM)
+      DEPENDS "${file}" scenes/shared/field.glsl VERBATIM)
     list(APPEND shaders "${output}.qsb")
   else()
     configure_file("${file}" "${output}" COPYONLY)
