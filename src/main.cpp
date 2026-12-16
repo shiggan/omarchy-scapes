@@ -1,10 +1,10 @@
 #include <LayerShellQt/Window>
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
-#include <QStandardPaths>
 #include <QScreen>
-#include <QDir>
+#include <QStandardPaths>
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -21,7 +21,7 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
-    for (int i=1; i<argc; ++i) {
+    for (int i = 1; i < argc; ++i) {
         const QByteArray arg(argv[i]);
         if (arg == "--help" || arg == "-h" || arg == "--version" || arg == "--stop")
             qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -43,25 +43,23 @@ int main(int argc, char *argv[]) {
     Translator translator;
     app.installTranslator(&translator);
 
-    Theme theme;
-    const QString config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/config.ini";
+    const QString config =
+        QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/config.ini";
     QCommandLineParser parser;
     parser.setApplicationDescription("Render the lunar cycle on the Wayland background layer.");
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addOptions({
-        {"preview", "Open a preview window. Press ? for shortcuts."},
-        {"toggle", "Start or stop the wallpaper."},
-        {"stop", "Stop the wallpaper."},
-        {"config", "Read settings from this file.", "path", config},
-        {"duration", "Seconds per cycle (600).", "seconds"},
-        {"resolution", "Render size, e.g. 1920x1080 or native.", "size"},
-        {"phase", "Start phase from 0 (new) through 0.5 (full) to 1 (new).", "fraction"},
-        {"diameter", "Moon diameter relative to the shorter edge (0.64).", "fraction"},
-        {"earthshine", "Brightness of the dark face, 0 to 1 (0.16).", "value"},
-        {"stars", "Star brightness, 0 to 3 (1).", "value"},
-        {"fps", "Frame rate limit, 1 to 60 (12).", "rate"}
-    });
+    parser.addOptions({{"preview", "Open a preview window. Press ? for shortcuts."},
+                       {"toggle", "Start or stop the wallpaper."},
+                       {"stop", "Stop the wallpaper."},
+                       {"config", "Read settings from this file.", "path", config},
+                       {"duration", "Seconds per cycle (600).", "seconds"},
+                       {"resolution", "Render size, e.g. 1920x1080 or native.", "size"},
+                       {"phase", "Start phase from 0 (new) through 0.5 (full) to 1 (new).", "fraction"},
+                       {"diameter", "Moon diameter relative to the shorter edge (0.64).", "fraction"},
+                       {"earthshine", "Brightness of the dark face, 0 to 1 (0.20).", "value"},
+                       {"stars", "Star brightness, 0 to 3 (1).", "value"},
+                       {"fps", "Frame rate limit, 1 to 60 (12).", "rate"}});
     parser.process(app);
     if (!parser.positionalArguments().isEmpty() ||
         int(parser.isSet("preview")) + parser.isSet("stop") + parser.isSet("toggle") > 1)
@@ -70,8 +68,8 @@ int main(int argc, char *argv[]) {
     const bool wallpaper = !parser.isSet("preview");
     QLocalServer server;
     if (wallpaper) {
-        const auto socket = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
-                            + "/moonscape.sock";
+        const auto socket =
+            QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/moonscape.sock";
         QLocalSocket peer;
         peer.connectToServer(socket);
         if (peer.waitForConnected(500)) {
@@ -82,7 +80,8 @@ int main(int argc, char *argv[]) {
             peer.write("stop\n");
             return peer.waitForBytesWritten(1000) ? 0 : 1;
         }
-        if (parser.isSet("stop")) return 0;
+        if (parser.isSet("stop"))
+            return 0;
         if (!app.platformName().startsWith("wayland")) {
             qCritical("Wallpaper mode requires a Wayland session with layer shell.");
             return 1;
@@ -113,6 +112,7 @@ int main(int argc, char *argv[]) {
         qCritical().noquote() << error;
         return 1;
     }
+    Theme theme;
     Backend backend(settings, wallpaper);
 
     QQmlApplicationEngine engine;
@@ -125,15 +125,18 @@ int main(int argc, char *argv[]) {
         return 1;
 
     auto *view = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (!view) return 1;
+    if (!view)
+        return 1;
     if (wallpaper) {
         using Layer = LayerShellQt::Window;
-        view->setFlags(Qt::FramelessWindowHint | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
+        view->setFlags(Qt::FramelessWindowHint | Qt::WindowTransparentForInput |
+                       Qt::WindowDoesNotAcceptFocus);
         view->resize(app.primaryScreen()->size());
         auto *layer = Layer::get(view);
         layer->setScope("moonscape");
         layer->setLayer(Layer::LayerBackground);
-        layer->setAnchors(Layer::Anchors(Layer::AnchorTop) | Layer::AnchorBottom | Layer::AnchorLeft | Layer::AnchorRight);
+        layer->setAnchors(Layer::Anchors(Layer::AnchorTop) | Layer::AnchorBottom | Layer::AnchorLeft |
+                          Layer::AnchorRight);
         layer->setExclusiveZone(-1);
         layer->setKeyboardInteractivity(Layer::KeyboardInteractivityNone);
         layer->setActivateOnShow(false);
@@ -147,22 +150,25 @@ int main(int argc, char *argv[]) {
     // save it once it has settled, and quit.
     if (const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT"); !shot.isEmpty()) {
         const QStringList size = qEnvironmentVariable("OMARCHY_LOOK_SIZE").split('x');
-        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
+        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+            window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
         const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
         for (int i = 0; i < keys.size(); ++i) {
             QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
                 for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
-                    if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
-                        && shortcut->property("enabled").toBool()
-                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
+                    if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0 &&
+                        shortcut->property("enabled").toBool() &&
+                        QKeySequence(shortcut->property("sequence").toString()) == key) {
                         QMetaObject::invokeMethod(shortcut, "activated");
                         break;
                     }
                 }
             });
         }
-        const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
+        const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS")
+                              ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS")
+                              : 1500;
         QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
             if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
                 window->grabWindow().save(shot);

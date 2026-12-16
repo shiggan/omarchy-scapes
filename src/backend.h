@@ -1,6 +1,6 @@
 #pragma once
-#include <QObject>
 #include <QElapsedTimer>
+#include <QObject>
 #include <QSize>
 #include <QTimer>
 
@@ -10,7 +10,7 @@ struct Settings {
     double duration = 600;
     double start = .34;
     double diameter = .64;
-    double earthshine = .16;
+    double earthshine = .20;
     double stars = 1;
     int fps = 12;
     QSize resolution;
@@ -27,7 +27,7 @@ class Backend : public QObject {
     Q_PROPERTY(double stars READ stars CONSTANT)
     Q_PROPERTY(bool wallpaper READ wallpaper CONSTANT)
 
-public:
+  public:
     explicit Backend(Settings options = {}, bool background = false);
     static double wrap(double phase);
     double phase() const { return current; }
@@ -41,11 +41,11 @@ public:
     Q_INVOKABLE void seek(double phase);
     void framePresented();
 
-signals:
+  signals:
     void phaseChanged();
     void pausedChanged();
 
-private:
+  private:
     void tick();
     Settings settings;
     bool background;

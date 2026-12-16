@@ -21,7 +21,7 @@ vec3 hash(vec2 cell) {
     return fract((p.xxy + p.yzz) * p.zyx);
 }
 
-// Each star stays in place as the sky darkens. Fainter stars appear first
+// Each star stays in place as the sky darkens. Fainter stars emerge first
 // in the diffuse belt, the brighter ones remain visible even at full moon.
 vec3 field(vec2 p, float scale, float exposure, float pixel) {
     vec2 grid = p * scale;
@@ -52,7 +52,7 @@ void main() {
     if (r > 1.-aa) {
         float band = p.y + .38*p.x - .14 + .045*sin(p.x*7.);
         float dust = exp(-17.*band*band);
-        float exposure = .1 + night*(.45+.45*dust);
+        float exposure = .18 + night*(.37+.45*dust);
         vec3 light = field(p,92.,exposure,pixel) * .46
                    + field(p+1.7,41.,exposure*.64,pixel) * .75
                    + field(p-2.2,18.,exposure*.32,pixel) * 1.08;
@@ -60,7 +60,7 @@ void main() {
         sky = vec3(.009,.016,.035) + vec3(.012,.020,.036)*dust*(.25+night)*stars;
         sky *= 1.-.46*smoothstep(.25,1.05,length(p));
         sky += vec3(.11,.135,.17)*lit*(.44*exp(-edge*2.9)+.20*exp(-edge*13.));
-        sky += light * (.45 + .9*night) * stars;
+        sky += light * (.68 + .67*night) * stars;
     }
 
     vec3 moon = vec3(0.);
@@ -76,15 +76,19 @@ void main() {
         float up = dot(sun,radial);
         float east = dot(sun,vec2(radial.y,-radial.x));
         float horizon = east > 0. ? angles.g : angles.b;
-        float visibility = smoothstep(-.013,.013,up - sin(horizon));
+        float visibility = smoothstep(-.021,.021,up - sin(horizon));
         float incidence = max(0.,up*cos(angles.r)-east*sin(angles.r));
         // Lunar soil backscatters, keeping the full disc bright at the limb.
         float mu = c*incidence;
-        float direct = visibility*sqrt(1.72*mu/(mu+z+.024))*(.87+.18*lit);
+        float facing = max(0.,z*cos(angles.r)+m.x*sin(angles.r));
+        float direct = visibility*sqrt(1.65*mu/(mu+facing+.022))*(.84+.20*lit);
         float bounce = earthshine*(.26+.74*night)*(.7+.3*z);
         vec3 rock = clamp((base-.63)*1.22+.63,0.,1.);
-        moon = rock*(vec3(1.06,1.035,1.)*direct + vec3(.55,.73,1.)*bounce);
+        moon = rock*(vec3(1.02,1.01,1.)*direct + vec3(.55,.73,1.)*bounce);
     }
+    // Roll off highlights on sun-facing slopes without clipping the maria.
+    vec3 excess = max(moon-.82,vec3(0.));
+    moon = min(moon,vec3(.82)) + excess/(1.+5.56*excess);
     vec3 color = mix(moon,sky,smoothstep(1.-.57*aa,1.+.57*aa,r));
     fragColor = vec4(color,1.)*qt_Opacity;
 }

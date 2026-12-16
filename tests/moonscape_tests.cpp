@@ -181,6 +181,17 @@ private slots:
         QVERIFY(options.read(path,parser).isEmpty());
         QCOMPARE(options.duration,600.);
         QVERIFY(options.resolution.isEmpty());
+        auto example = QFINDTESTDATA("../config.ini");
+        QVERIFY(!example.isEmpty());
+        Settings fromFile;
+        QVERIFY(fromFile.read(example, parser).isEmpty());
+        QCOMPARE(fromFile.duration, options.duration);
+        QCOMPARE(fromFile.resolution, options.resolution);
+        QCOMPARE(fromFile.earthshine, options.earthshine);
+        QCOMPARE(fromFile.diameter, options.diameter);
+        QCOMPARE(fromFile.start, options.start);
+        QCOMPARE(fromFile.stars, options.stars);
+        QCOMPARE(fromFile.fps, options.fps);
         QVERIFY(write(path,"duration=3600\nresolution=3840x2160\n"));
         QVERIFY(parser.parse({"moonscape","--duration","45"}));
         QVERIFY(options.read(path,parser).isEmpty());
