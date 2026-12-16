@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Scapes
+Comment=Configure panoramic wallpapers
+Exec=scapes --configure
+Icon=scapes
+Terminal=false
+Categories=Utility;
+StartupWMClass=scapes
+Actions=Toggle;Preview;
+
+[Desktop Action Preview]
+Name=Preview
+Name[da]=Forhåndsvisning
+Name[ar]=معاينة
+Exec=scapes --preview
+
+[Desktop Action Toggle]
+Name=Toggle wallpaper
+Exec=scapes --toggle

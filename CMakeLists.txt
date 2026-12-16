@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(moonscape LANGUAGES CXX)
+project(scapes LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,35 +12,52 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test ShaderTools)
 
 find_package(LayerShellQt REQUIRED)
-qt_add_big_resources(textures textures.qrc)
+
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
-file(GLOB moonscape_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
-list(REMOVE_ITEM moonscape_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
-add_library(moonscape_core STATIC ${moonscape_sources})
-target_include_directories(moonscape_core PUBLIC src)
-target_link_libraries(moonscape_core PUBLIC
+file(GLOB scapes_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
+list(REMOVE_ITEM scapes_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
+add_library(scapes_core STATIC ${scapes_sources})
+target_include_directories(scapes_core PUBLIC src)
+target_link_libraries(scapes_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
-target_compile_options(moonscape_core PUBLIC -Wall -Wextra)
+target_compile_options(scapes_core PUBLIC -Wall -Wextra)
 
-add_executable(moonscape src/main.cpp src/resources.qrc ${textures})
-target_link_libraries(moonscape PRIVATE moonscape_core LayerShellQt::Interface)
+add_executable(scapes src/main.cpp src/resources.qrc)
+target_link_libraries(scapes PRIVATE scapes_core LayerShellQt::Interface)
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
-add_executable(moonscape_tests tests/moonscape_tests.cpp src/resources.qrc ${textures})
-target_link_libraries(moonscape_tests PRIVATE moonscape_core Qt6::Test)
-foreach(target moonscape moonscape_tests)
-  qt_add_shaders(${target} "${target}_shader" PREFIX "/" FILES src/sky.frag)
-endforeach()
-add_test(NAME moonscape_tests COMMAND moonscape_tests)
-set_tests_properties(moonscape_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+add_executable(scapes_tests tests/scapes_tests.cpp src/resources.qrc)
+target_link_libraries(scapes_tests PRIVATE scapes_core Qt6::Test)
+add_test(NAME scapes_tests COMMAND scapes_tests)
+set_tests_properties(scapes_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
-install(TARGETS moonscape RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES share/moonscape.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES share/moonscape.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-install(FILES LICENSE ASSETS.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/moonscape)
+install(TARGETS scapes RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES share/scapes.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES share/scapes.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES LICENSE scenes/moonscape/ASSETS.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/scapes)
+
+# Scene packages stay beside the binary during development, and under share
+# on installation. Only GLSL needs a build step.
+file(GLOB_RECURSE scene_files CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR}
+    scenes/*.qml scenes/*.js scenes/*.json scenes/*.jpg scenes/*.png scenes/*.frag)
+foreach(file IN LISTS scene_files)
+  set(output "${CMAKE_BINARY_DIR}/${file}")
+  if(file MATCHES "[.]frag$")
+    add_custom_command(OUTPUT "${output}.qsb"
+      COMMAND Qt6::qsb --qt6 -o "${output}.qsb" "${CMAKE_SOURCE_DIR}/${file}"
+      DEPENDS "${file}" VERBATIM)
+    list(APPEND shaders "${output}.qsb")
+  else()
+    configure_file("${file}" "${output}" COPYONLY)
+  endif()
+endforeach()
+add_custom_target(scene_packages ALL DEPENDS ${shaders})
+add_dependencies(scapes scene_packages)
+add_dependencies(scapes_tests scene_packages)
+install(DIRECTORY "${CMAKE_BINARY_DIR}/scenes" DESTINATION ${CMAKE_INSTALL_DATADIR}/scapes)

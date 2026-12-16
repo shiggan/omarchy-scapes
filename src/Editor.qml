@@ -7,7 +7,7 @@ ApplicationWindow {
     id: win
     width: 1190; height: 740
     minimumWidth: 800; minimumHeight: 540
-    title: qsTr("Configure Moonscape")
+    title: qsTr("Configure Scapes")
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent
     Material.background: theme.background
@@ -18,6 +18,8 @@ ApplicationWindow {
     property var panels: backend.panels
     readonly property var panel: panels[stage.selected] || {}
     readonly property string unit: panel.unit || "px"
+    readonly property var description: backend.catalog[options.scene]
+    readonly property rect canvas: stage.canvas
     property string message
     function change(fields) {
         message = ""
@@ -34,37 +36,9 @@ ApplicationWindow {
         stage.selected = 0
         panels = list
     }
-    function zoom(factor) {
-        change({diameter: Math.max(.05, Math.min(32, options.diameter*factor))})
-    }
     Connections {
         target: backend
         function onDisplaysChanged() { win.reset(backend.panels) }
-    }
-
-    component Adjust: ColumnLayout {
-        id: adjust
-        required property string caption
-        required property string key
-        required property real low
-        required property real high
-        property real step: .01
-        Layout.fillWidth: true
-        spacing: 0
-        RowLayout {
-            Label { text: adjust.caption; Layout.fillWidth: true }
-            Label { text: Number(win.options[adjust.key]).toFixed(adjust.step === 1 ? 0 : 2); color: theme.accent }
-        }
-        Slider {
-            Layout.fillWidth: true
-            from: parent.low; to: parent.high; stepSize: parent.step
-            value: win.options[parent.key]
-            onMoved: {
-                win.change({[parent.key]: value})
-                if (parent.key === "phase") backend.seek(value)
-                if (parent.key === "fps") backend.setTiming(win.options.duration, value)
-            }
-        }
     }
 
     component Dimension: TextField {
@@ -87,8 +61,16 @@ ApplicationWindow {
             Layout.fillHeight: true
             Layout.fillWidth: true
             RowLayout {
-                Label { text: qsTr("Moonscape"); font.pixelSize: 24; font.bold: true; Layout.fillWidth: true }
-                Button { flat: true; text: backend.paused ? qsTr("Resume") : qsTr("Pause"); onClicked: backend.togglePause() }
+                Label { text: qsTr("Scapes"); font.pixelSize: 24; font.bold: true; Layout.fillWidth: true }
+                ComboBox {
+                    objectName: "picker"
+                    Layout.preferredWidth: 170
+                    readonly property var ids: Object.keys(backend.catalog)
+                    model: ids.map(id => backend.catalog[id].name)
+                    currentIndex: ids.indexOf(win.options.scene)
+                    onActivated: i => { win.change({scene: ids[i]}); tabs.currentIndex = 0 }
+                }
+                Button { visible: !win.description.still; flat: true; text: backend.paused ? qsTr("Resume") : qsTr("Pause"); onClicked: backend.togglePause() }
                 Button {
                     objectName: "save"
                     text: qsTr("Save")
@@ -112,12 +94,11 @@ ApplicationWindow {
                     arranging: tabs.currentIndex === 1
                     reveal: gaps.checked
                     onMoved: (index, left, top) => win.editPanel({x:left, y:top})
-                    onPanned: (dx, dy) => win.change({
-                        centerX: Math.max(-10, Math.min(10, win.options.centerX+dx)),
-                        centerY: Math.max(-10, Math.min(10, win.options.centerY+dy))})
-                    onZoomed: factor => win.zoom(factor)
+                    onPanned: (dx, dy) => controls.item?.pan?.(dx,dy)
+                    onZoomed: factor => controls.item?.zoom?.(factor)
                     content: Scene {
                         anchors.fill: parent
+                        panels: win.panels
                         options: win.options
                         canvas: stage.canvas
                         panel: stage.canvas
@@ -128,7 +109,7 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: win.message || (stage.arranging ? qsTr("Drag displays to match their physical positions.") : qsTr("Drag the Moon to move it. Scroll to zoom."))
+                    text: win.message || (stage.arranging ? qsTr("Drag displays to match their physical positions.") : win.description.hint)
                 }
                 CheckBox { id: gaps; text: qsTr("Reveal gaps") }
             }
@@ -141,7 +122,7 @@ ApplicationWindow {
                 id: tabs
                 objectName: "tabs"
                 Layout.fillWidth: true
-                TabButton { text: qsTr("Moon") }
+                TabButton { text: qsTr("Scene") }
                 TabButton { text: qsTr("Displays") }
                 TabButton { text: qsTr("Playback") }
             }
@@ -153,22 +134,12 @@ ApplicationWindow {
                 ColumnLayout {
                     width: parent.width
                     spacing: 12
-                    ColumnLayout {
+                    Loader {
+                        id: controls
+                        property var editor: win
                         visible: tabs.currentIndex === 0
                         Layout.fillWidth: true
-                        RowLayout {
-                            Button { text: qsTr("Centre"); onClicked: win.change({centerX:.5, centerY:.5, diameter:.64, angle:0}) }
-                            Button {
-                                objectName: "half"
-                                text: qsTr("Top half")
-                                onClicked: win.change({centerX:.5, centerY:1, diameter: Math.min(32, stage.canvas.width/Math.min(stage.canvas.width,stage.canvas.height))})
-                            }
-                        }
-                        Adjust { caption: qsTr("Diameter"); key: "diameter"; low: .05; high: Math.max(5, win.options.diameter) }
-                        Adjust { caption: qsTr("Rotation (°)"); key: "angle"; low: -360; high: 360; step: 1 }
-                        Adjust { caption: qsTr("Starting phase"); key: "phase"; low: 0; high: 1 }
-                        Adjust { caption: qsTr("Earthshine"); key: "earthshine"; low: 0; high: 1 }
-                        Adjust { caption: qsTr("Stars"); key: "stars"; low: 0; high: 3 }
+                        source: win.description.url + "Controls.qml"
                     }
                     ColumnLayout {
                         visible: tabs.currentIndex === 1
@@ -221,7 +192,11 @@ ApplicationWindow {
                                 } else text = String(win.options.duration)
                             }
                         }
-                        Adjust { caption: qsTr("Frames per second"); key: "fps"; low: 1; high: 60; step: 1 }
+                        Label { text: qsTr("Frames per second") }
+                        SpinBox {
+                            from: 1; to: 60; value: win.options.fps
+                            onValueModified: { win.change({fps:value}); backend.setTiming(win.options.duration,value) }
+                        }
                         TextField {
                             Layout.fillWidth: true
                             placeholderText: qsTr("Render resolution per display")

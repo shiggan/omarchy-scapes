@@ -1,4 +1,5 @@
 #pragma once
+#include "catalog.h"
 #include <QElapsedTimer>
 #include <QObject>
 #include <QSize>
@@ -10,11 +11,9 @@ class QCommandLineParser;
 struct Settings {
     double duration = 600;
     double start = .34;
-    double diameter = .64;
-    double earthshine = .20;
-    double stars = 1;
+    QString scene = "moonscape";
+    QVariantMap parameters = Catalog::get().defaults;
     int fps = 12;
-    double centerX = .5, centerY = .5, angle = 0;
     QVariantList layout;
     QSize resolution;
     QVariantMap values() const;
@@ -30,9 +29,7 @@ class Backend : public QObject {
     Q_PROPERTY(double phase READ phase NOTIFY phaseChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
     Q_PROPERTY(QSize resolution READ resolution CONSTANT)
-    Q_PROPERTY(double diameter READ diameter CONSTANT)
-    Q_PROPERTY(double earthshine READ earthshine CONSTANT)
-    Q_PROPERTY(double stars READ stars CONSTANT)
+    Q_PROPERTY(QVariantMap catalog READ catalog CONSTANT)
     Q_PROPERTY(bool wallpaper READ wallpaper CONSTANT)
 
   public:
@@ -47,9 +44,7 @@ class Backend : public QObject {
     double phase() const { return current; }
     bool paused() const { return frozen; }
     QSize resolution() const { return settings.resolution; }
-    double diameter() const { return settings.diameter; }
-    double earthshine() const { return settings.earthshine; }
-    double stars() const { return settings.stars; }
+    QVariantMap catalog() const { return Catalog::get().scenes; }
     bool wallpaper() const { return background; }
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void seek(double phase);

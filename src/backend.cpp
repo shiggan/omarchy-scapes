@@ -33,21 +33,30 @@ QString Settings::read(const QString &path, const QCommandLineParser &parser) {
 }
 
 QVariantMap Settings::values() const {
-    return {{"duration", duration},
-            {"fps", fps},
-            {"phase", start},
-            {"stars", stars},
-            {"earthshine", earthshine},
-            {"diameter", diameter},
-            {"centerX", centerX},
-            {"centerY", centerY},
-            {"angle", angle},
-            {"resolution", resolution.isValid()
-                               ? QString("%1x%2").arg(resolution.width()).arg(resolution.height())
-                               : "native"}};
+    auto result = parameters;
+    result.insert({{"scene", scene}, {"duration", duration}, {"fps", fps}, {"phase", start},
+                   {"resolution", resolution.isValid() ? QString("%1x%2").arg(resolution.width()).arg(resolution.height()) : "native"}});
+    return result;
 }
 
 QString Settings::parse(const QVariantMap &input) {
+    scene = input.value("scene").toString();
+    if (!Catalog::get().scenes.contains(scene))
+        return "Unknown scene: " + scene;
+    const auto &schema = Catalog::get().parameters;
+    for (auto it = schema.begin(); it != schema.end(); ++it) {
+        const auto spec = it.value().toList();
+        const auto value = input.value(it.key(), spec.first());
+        if (spec.size() == 1) {
+            parameters[it.key()] = value.toString();
+            continue;
+        }
+        bool ok;
+        const double n = value.toDouble(&ok);
+        if (!ok || !std::isfinite(n) || n < spec[1].toDouble() || n > spec[2].toDouble())
+            return QString("Expected %1 between %2 and %3").arg(it.key(), spec[1].toString(), spec[2].toString());
+        parameters[it.key()] = n;
+    }
     double rate = fps;
     struct Number {
         QString key;
@@ -56,12 +65,6 @@ QString Settings::parse(const QVariantMap &input) {
     };
     const Number fields[] = {{"duration", duration, 1, 31536000},
                              {"phase", start, 0, 1},
-                             {"centerX", centerX, -10, 10},
-                             {"centerY", centerY, -10, 10},
-                             {"angle", angle, -360, 360},
-                             {"diameter", diameter, .05, 32},
-                             {"stars", stars, 0, 3},
-                             {"earthshine", earthshine, 0, 1},
                              {"fps", rate, 1, 60}};
     for (auto field : fields) {
         bool ok;

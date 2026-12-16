@@ -27,14 +27,14 @@ int main(int argc, char *argv[]) {
             qputenv("QT_QPA_PLATFORM", "offscreen");
     }
     QGuiApplication app(argc, argv);
-    app.setApplicationName("moonscape");
+    app.setApplicationName("scapes");
     app.setApplicationVersion("0.1.0");
 
-    // Matches the window to moonscape.desktop, so the compositor (Wayland app_id)
+    // Matches the window to scapes.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
     // a run from build/, and needs qt6-svg's icon engine.
-    app.setDesktopFileName("moonscape");
-    app.setWindowIcon(QIcon::fromTheme("moonscape", QIcon(":/moonscape.svg")));
+    app.setDesktopFileName("scapes");
+    app.setWindowIcon(QIcon::fromTheme("scapes", QIcon(":/scapes.svg")));
 
     QQuickStyle::setStyle("Material");
 
@@ -46,13 +46,11 @@ int main(int argc, char *argv[]) {
     const QString config =
         QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/config.ini";
     QCommandLineParser parser;
-    parser.setApplicationDescription("Render the lunar cycle on the Wayland background layer.");
+    parser.setApplicationDescription("Render panoramic scenes on the Wayland background layer.");
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOptions({{"configure", "Arrange displays and edit the wallpaper."},
-                       {"centerX", "Horizontal centre in canvas widths.", "fraction"},
-                       {"centerY", "Vertical centre in canvas heights.", "fraction"},
-                       {"angle", "Clockwise rotation in degrees.", "degrees"},
+                       {"scene", "Select a visualisation.", "id"},
                        {"preview", "Open a preview window. Press ? for shortcuts."},
                        {"toggle", "Start or stop the wallpaper."},
                        {"stop", "Stop the wallpaper."},
@@ -60,10 +58,9 @@ int main(int argc, char *argv[]) {
                        {"duration", "Seconds per cycle (600).", "seconds"},
                        {"resolution", "Render size, e.g. 1920x1080 or native.", "size"},
                        {"phase", "Start phase from 0 (new) through 0.5 (full) to 1 (new).", "fraction"},
-                       {"diameter", "Moon diameter relative to the shorter edge (0.64).", "fraction"},
-                       {"earthshine", "Brightness of the dark face, 0 to 1 (0.20).", "value"},
-                       {"stars", "Star brightness, 0 to 3 (1).", "value"},
                        {"fps", "Frame rate limit, 1 to 60 (12).", "rate"}});
+    for (const auto &key : Catalog::get().parameters.keys())
+        parser.addOption({key, "Override scene parameter " + key, "value"});
     parser.process(app);
     const int modes = int(parser.isSet("configure")) + parser.isSet("preview") +
                       parser.isSet("stop") + parser.isSet("toggle");
@@ -75,7 +72,7 @@ int main(int argc, char *argv[]) {
     QLocalServer server;
     if (wallpaper) {
         const auto socket =
-            QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/moonscape.sock";
+            QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/scapes.sock";
         QLocalSocket peer;
         peer.connectToServer(socket);
         if (peer.waitForConnected(500)) {
@@ -114,7 +111,9 @@ int main(int argc, char *argv[]) {
         qCritical() << "Missing config file" << path;
         return 1;
     }
-    if (auto error = settings.read(path, parser); !error.isEmpty()) {
+    const auto legacy = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/moonscape/config.ini";
+    const auto source = !parser.isSet("config") && !QFileInfo::exists(path) ? legacy : path;
+    if (auto error = settings.read(source, parser); !error.isEmpty()) {
         qCritical().noquote() << error;
         return 1;
     }
@@ -150,7 +149,7 @@ int main(int argc, char *argv[]) {
             view->resize(screen->size());
             auto *layer = Layer::get(view);
             layer->setScreen(screen);
-            layer->setScope("moonscape");
+            layer->setScope("scapes");
             layer->setLayer(Layer::LayerBackground);
             layer->setAnchors(Layer::Anchors(Layer::AnchorTop) | Layer::AnchorBottom | Layer::AnchorLeft |
                               Layer::AnchorRight);

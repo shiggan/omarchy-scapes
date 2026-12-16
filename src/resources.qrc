@@ -5,7 +5,7 @@
         <file>Scene.qml</file>
         <file>Editor.qml</file>
         <file>PanelCanvas.qml</file>
-        <file alias="moonscape.svg">../share/moonscape.svg</file>
+        <file alias="scapes.svg">../share/scapes.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file>i18n/ar.json</file>

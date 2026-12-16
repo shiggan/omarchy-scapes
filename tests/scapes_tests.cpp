@@ -165,7 +165,7 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
 
 } // namespace
 
-class MoonscapeTests : public QObject {
+class ScapesTests : public QObject {
     Q_OBJECT
 
 private slots:
@@ -207,8 +207,8 @@ private slots:
         QVERIFY(parser.parse({"moonscape"}));
         Settings loaded;
         QCOMPARE(loaded.read(path,parser), QString());
-        QCOMPARE(loaded.centerY, 1.);
-        QCOMPARE(loaded.diameter, 1.65);
+        QCOMPARE(loaded.parameters.value("centerY").toDouble(), 1.);
+        QCOMPARE(loaded.parameters.value("diameter").toDouble(), 1.65);
         QCOMPARE(loaded.layout, layout);
         QCOMPARE(DisplayLayout::resolve(layout, {right,left}), QVariantList({right,left}));
         QCOMPARE(DisplayLayout::resolve(layout, {right}), QVariantList({right}));
@@ -235,10 +235,10 @@ private slots:
         QVERIFY(fromFile.read(example, parser).isEmpty());
         QCOMPARE(fromFile.duration, options.duration);
         QCOMPARE(fromFile.resolution, options.resolution);
-        QCOMPARE(fromFile.earthshine, options.earthshine);
-        QCOMPARE(fromFile.diameter, options.diameter);
+        QCOMPARE(fromFile.parameters.value("earthshine").toDouble(), options.parameters.value("earthshine").toDouble());
+        QCOMPARE(fromFile.parameters.value("diameter").toDouble(), options.parameters.value("diameter").toDouble());
         QCOMPARE(fromFile.start, options.start);
-        QCOMPARE(fromFile.stars, options.stars);
+        QCOMPARE(fromFile.parameters.value("stars").toDouble(), options.parameters.value("stars").toDouble());
         QCOMPARE(fromFile.fps, options.fps);
         QVERIFY(write(path,"duration=3600\nresolution=3840x2160\n"));
         QVERIFY(parser.parse({"moonscape","--duration","45"}));
@@ -391,7 +391,10 @@ private slots:
         // plural forms, and nothing else is.
         const QString sources = QFileInfo(QFINDTESTDATA("../src/Main.qml")).absolutePath();
         QStringList problems;
-        const QMap<QString, bool> used = translatables(sources, &problems);
+        auto used = translatables(sources, &problems);
+        const QDir scenes(sources + "/../scenes");
+        for (auto dir : scenes.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            used.insert(translatables(scenes.filePath(dir), &problems));
         const QJsonObject english = readCatalog(sources + "/i18n/en.json");
         for (auto it = used.begin(); it != used.end(); ++it) {
             const QJsonValue value = english.value(it.key());
@@ -505,5 +508,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(MoonscapeTests)
-#include "moonscape_tests.moc"
+QTEST_MAIN(ScapesTests)
+#include "scapes_tests.moc"

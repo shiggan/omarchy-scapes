@@ -1,0 +1,9 @@
+{
+  "name": "Moonscape",
+  "hint": "Drag the Moon to move it. Scroll to zoom.",
+  "parameters": {
+    "centerX": [0.5, -10, 10], "centerY": [0.5, -10, 10],
+    "angle": [0, -360, 360], "diameter": [0.64, 0.05, 32],
+    "earthshine": [0.2, 0, 1], "stars": [1, 0, 3]
+  }
+}
