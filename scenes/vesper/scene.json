@@ -1,0 +1,9 @@
+{
+  "name": "Vesper",
+  "hint": "Drag the light through the mist. Scroll to change the size of the swirls.",
+  "parameters": {
+    "mistPalette": [0, 0, 3], "density": [0.6, 0, 1], "curl": [0.56, 0, 1],
+    "wisps": [0.68, 0, 1], "drift": [0.4, -1, 1], "mistScale": [1, 0.3, 4],
+    "motes": [0.38, 0, 1], "lightX": [0.63, 0, 1], "lightY": [0.38, 0, 1]
+  }
+}
