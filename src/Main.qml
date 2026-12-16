@@ -20,18 +20,28 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
+    readonly property bool animated: !backend.catalog[backend.options.scene].still
+    readonly property var shortcuts: renderer.item?.shortcuts || []
     Shortcut { sequence: "?"; enabled: !backend.wallpaper; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !backend.wallpaper; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; enabled: !backend.wallpaper; onActivated: backend.togglePause() }
-    Shortcut { sequence: "Left"; enabled: !backend.wallpaper; onActivated: backend.seek(backend.phase - .125) }
-    Shortcut { sequence: "Right"; enabled: !backend.wallpaper; onActivated: backend.seek(backend.phase + .125) }
-    Shortcut { sequence: "N"; enabled: !backend.wallpaper; onActivated: backend.seek(0) }
-    Shortcut { sequence: "F"; enabled: !backend.wallpaper; onActivated: backend.seek(.5) }
+    Shortcut { sequence: "Space"; enabled: !backend.wallpaper && win.animated; onActivated: backend.togglePause() }
+    Shortcut { sequence: "Left"; enabled: !backend.wallpaper && win.animated; onActivated: backend.seek(backend.phase - .125) }
+    Shortcut { sequence: "Right"; enabled: !backend.wallpaper && win.animated; onActivated: backend.seek(backend.phase + .125) }
+    Instantiator {
+        model: win.shortcuts
+        delegate: Shortcut {
+            required property var modelData
+            sequence: modelData.keys
+            enabled: !backend.wallpaper
+            onActivated: backend.seek(modelData.phase)
+        }
+    }
 
     property string outputName
     readonly property var output: backend.wallpaper
         ? backend.panels.find(p => p.name === outputName) : null
     Scene {
+        id: renderer
         anchors.fill: parent
         options: backend.options
         panel: win.output || {x: 0, y: 0, width: width, height: height, rotation: 0}
@@ -61,14 +71,13 @@ ApplicationWindow {
             LayoutMirroring.childrenInherit: true
 
             Repeater {
-                model: [
+                model: (win.animated ? [
                     { keys: "Space", action: qsTr("Pause or resume") },
-                    { keys: "←  →", action: qsTr("Step through phases") },
-                    { keys: "N", action: qsTr("New moon") },
-                    { keys: "F", action: qsTr("Full moon") },
+                    { keys: "←  →", action: qsTr("Step through phases") }
+                ] : []).concat(win.shortcuts, [
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
-                ]
+                ])
                 delegate: RowLayout {
                     required property var modelData
                     spacing: 24

@@ -25,8 +25,12 @@ const Catalog &Catalog::get() {
                 result.parameters.insert(it.key(), spec);
                 result.defaults.insert(it.key(), spec.first());
             }
+            if (result.initial.isEmpty() || scene.value("default").toBool())
+                result.initial = id;
             result.scenes.insert(id, scene);
         }
+        if (result.scenes.isEmpty())
+            qFatal("No Scapes scene packages installed");
         return result;
     }();
     return catalog;

@@ -57,13 +57,13 @@ int main(int argc, char *argv[]) {
                        {"config", "Read settings from this file.", "path", config},
                        {"duration", "Seconds per cycle (600).", "seconds"},
                        {"resolution", "Render size, e.g. 1920x1080 or native.", "size"},
-                       {"phase", "Start phase from 0 (new) through 0.5 (full) to 1 (new).", "fraction"},
+                       {"phase", "Starting point in the cycle, 0 to 1.", "fraction"},
                        {"fps", "Frame rate limit, 1 to 60 (12).", "rate"}});
     for (const auto &key : Catalog::get().parameters.keys())
         parser.addOption({key, "Override scene parameter " + key, "value"});
     parser.process(app);
-    const int modes = int(parser.isSet("configure")) + parser.isSet("preview") +
-                      parser.isSet("stop") + parser.isSet("toggle");
+    const int modes = int(parser.isSet("configure")) + parser.isSet("preview") + parser.isSet("stop") +
+                      parser.isSet("toggle");
     if (!parser.positionalArguments().isEmpty() || modes > 1)
         parser.showHelp(1);
 
@@ -102,7 +102,8 @@ int main(int argc, char *argv[]) {
         qCritical() << "Missing config file" << path;
         return 1;
     }
-    const auto legacy = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/moonscape/config.ini";
+    const auto legacy =
+        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/moonscape/config.ini";
     const auto source = !parser.isSet("config") && !QFileInfo::exists(path) ? legacy : path;
     if (auto error = settings.read(source, parser); !error.isEmpty()) {
         qCritical().noquote() << error;

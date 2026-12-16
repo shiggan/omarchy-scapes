@@ -11,7 +11,7 @@ class QCommandLineParser;
 struct Settings {
     double duration = 600;
     double start = .34;
-    QString scene = "moonscape";
+    QString scene = Catalog::get().initial;
     QVariantMap parameters = Catalog::get().defaults;
     int fps = 12;
     QVariantList layout;

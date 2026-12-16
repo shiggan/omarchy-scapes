@@ -1,11 +1,14 @@
 import QtQuick
 import "Files.js" as Files
+import "qrc:/Layout.js" as Geometry
 
 Item {
     id: root
     readonly property var opts: scene.options
     readonly property var files: Files.files(opts.assignments)
     readonly property bool output: scene.compensate
+    readonly property rect bounds: !output && opts.individual && scene.fullSize
+        ? Geometry.bounds(scene.panels) : scene.canvas
     readonly property bool swap: scene.turn % 180 !== 0
 
     // Rotate the entire crop back to the output's native orientation.
@@ -29,10 +32,10 @@ Item {
                     id: box
                     required property var modelData
                     readonly property string file: root.opts.individual ? root.files[modelData.name] || "" : root.opts.picture
-                    x: (modelData.x-scene.canvas.x)*desktop.width/scene.canvas.width
-                    y: (modelData.y-scene.canvas.y)*desktop.height/scene.canvas.height
-                    width: modelData.width*desktop.width/scene.canvas.width
-                    height: modelData.height*desktop.height/scene.canvas.height
+                    x: (modelData.x-root.bounds.x)*desktop.width/root.bounds.width
+                    y: (modelData.y-root.bounds.y)*desktop.height/root.bounds.height
+                    width: modelData.width*desktop.width/root.bounds.width
+                    height: modelData.height*desktop.height/root.bounds.height
                     color: "#06080d"
                     clip: true
                     Image {

@@ -18,6 +18,8 @@
   "Starting phase": "Starting phase",
   "Earthshine": "Earthshine",
   "Stars": "Stars",
+  "New moon": "New moon",
+  "Full moon": "Full moon",
   "Choose a picture for every display before saving.": "Choose a picture for every display before saving.",
   "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.PNG *.JPG *.JPEG)": "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.PNG *.JPG *.JPEG)",
   "All files (*)": "All files (*)",
@@ -74,8 +76,6 @@
   "Use native or a size such as 1920x1080.": "Use native or a size such as 1920x1080.",
   "Pause or resume": "Pause or resume",
   "Step through phases": "Step through phases",
-  "New moon": "New moon",
-  "Full moon": "Full moon",
   "Show or hide the shortcuts": "Show or hide the shortcuts",
   "Quit": "Quit"
 }

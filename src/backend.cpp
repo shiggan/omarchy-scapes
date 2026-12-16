@@ -34,8 +34,13 @@ QString Settings::read(const QString &path, const QCommandLineParser &parser) {
 
 QVariantMap Settings::values() const {
     auto result = parameters;
-    result.insert({{"scene", scene}, {"duration", duration}, {"fps", fps}, {"phase", start},
-                   {"resolution", resolution.isValid() ? QString("%1x%2").arg(resolution.width()).arg(resolution.height()) : "native"}});
+    result.insert({{"scene", scene},
+                   {"duration", duration},
+                   {"fps", fps},
+                   {"phase", start},
+                   {"resolution", resolution.isValid()
+                                      ? QString("%1x%2").arg(resolution.width()).arg(resolution.height())
+                                      : "native"}});
     return result;
 }
 
@@ -54,7 +59,8 @@ QString Settings::parse(const QVariantMap &input) {
         bool ok;
         const double n = value.toDouble(&ok);
         if (!ok || !std::isfinite(n) || n < spec[1].toDouble() || n > spec[2].toDouble())
-            return QString("Expected %1 between %2 and %3").arg(it.key(), spec[1].toString(), spec[2].toString());
+            return QString("Expected %1 between %2 and %3")
+                .arg(it.key(), spec[1].toString(), spec[2].toString());
         parameters[it.key()] = n;
     }
     double rate = fps;
@@ -63,9 +69,8 @@ QString Settings::parse(const QVariantMap &input) {
         double &target;
         double low, high;
     };
-    const Number fields[] = {{"duration", duration, 1, 31536000},
-                             {"phase", start, 0, 1},
-                             {"fps", rate, 1, 60}};
+    const Number fields[] = {
+        {"duration", duration, 1, 31536000}, {"phase", start, 0, 1}, {"fps", rate, 1, 60}};
     for (auto field : fields) {
         bool ok;
         double v = input.value(field.key).toDouble(&ok);

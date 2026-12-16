@@ -2,6 +2,10 @@ import QtQuick
 
 
 Item {
+    readonly property var shortcuts: [
+        { keys: "N", action: qsTr("New moon"), phase: 0 },
+        { keys: "F", action: qsTr("Full moon"), phase: .5 }
+    ]
     Image { id: surface; visible: false; source: "surface.jpg"; mipmap: true }
     Image { id: terrain; visible: false; source: "terrain.png"; mipmap: true }
     ShaderEffect {
