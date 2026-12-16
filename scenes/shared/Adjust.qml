@@ -25,4 +25,3 @@ ColumnLayout {
         }
     }
 }
-

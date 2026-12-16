@@ -1,6 +1,5 @@
 import QtQuick
 
-
 Item {
     readonly property var shortcuts: [
         { keys: "N", action: qsTr("New moon"), phase: 0 },
