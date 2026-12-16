@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/">
+    <file>surface.jpg</file>
+    <file>terrain.png</file>
+  </qresource>
+</RCC>

@@ -1,7 +1,8 @@
 {
-  "%Ln presses": { "one": "%Ln press", "other": "%Ln presses" },
-  "Count": "Count",
-  "Count one more": "Count one more",
-  "Quit": "Quit",
-  "Show or hide the shortcuts": "Show or hide the shortcuts"
+  "Pause or resume": "Pause or resume",
+  "Step through phases": "Step through phases",
+  "New moon": "New moon",
+  "Full moon": "Full moon",
+  "Show or hide the shortcuts": "Show or hide the shortcuts",
+  "Quit": "Quit"
 }

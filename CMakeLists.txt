@@ -9,7 +9,10 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 DBus Test ShaderTools)
+
+find_package(LayerShellQt REQUIRED)
+qt_add_big_resources(textures textures.qrc)
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
@@ -21,13 +24,16 @@ target_link_libraries(moonscape_core PUBLIC
   Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::DBus)
 target_compile_options(moonscape_core PUBLIC -Wall -Wextra)
 
-add_executable(moonscape src/main.cpp src/resources.qrc)
-target_link_libraries(moonscape PRIVATE moonscape_core)
+add_executable(moonscape src/main.cpp src/resources.qrc ${textures})
+target_link_libraries(moonscape PRIVATE moonscape_core LayerShellQt::Interface)
 
 # The tests load the real Main.qml, so they carry the resources too.
 enable_testing()
-add_executable(moonscape_tests tests/moonscape_tests.cpp src/resources.qrc)
+add_executable(moonscape_tests tests/moonscape_tests.cpp src/resources.qrc ${textures})
 target_link_libraries(moonscape_tests PRIVATE moonscape_core Qt6::Test)
+foreach(target moonscape moonscape_tests)
+  qt_add_shaders(${target} "${target}_shader" PREFIX "/" FILES src/sky.frag)
+endforeach()
 add_test(NAME moonscape_tests COMMAND moonscape_tests)
 set_tests_properties(moonscape_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 

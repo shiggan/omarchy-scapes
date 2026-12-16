@@ -1,4 +1,10 @@
-// moonscape — one line on what it does.
+#include <LayerShellQt/Window>
+#include <QCommandLineParser>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QStandardPaths>
+#include <QScreen>
+#include <QDir>
 
 #include <QGuiApplication>
 #include <QIcon>
@@ -15,6 +21,11 @@
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
+    for (int i=1; i<argc; ++i) {
+        const QByteArray arg(argv[i]);
+        if (arg == "--help" || arg == "-h" || arg == "--version" || arg == "--stop")
+            qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
     QGuiApplication app(argc, argv);
     app.setApplicationName("moonscape");
     app.setApplicationVersion("0.1.0");
@@ -33,7 +44,76 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
-    Backend backend;
+    const QString config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/config.ini";
+    QCommandLineParser parser;
+    parser.setApplicationDescription("Render the lunar cycle on the Wayland background layer.");
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addOptions({
+        {"preview", "Open a preview window. Press ? for shortcuts."},
+        {"toggle", "Start or stop the wallpaper."},
+        {"stop", "Stop the wallpaper."},
+        {"config", "Read settings from this file.", "path", config},
+        {"duration", "Seconds per cycle (600).", "seconds"},
+        {"resolution", "Render size, e.g. 1920x1080 or native.", "size"},
+        {"phase", "Start phase from 0 (new) through 0.5 (full) to 1 (new).", "fraction"},
+        {"diameter", "Moon diameter relative to the shorter edge (0.64).", "fraction"},
+        {"earthshine", "Brightness of the dark face, 0 to 1 (0.16).", "value"},
+        {"stars", "Star brightness, 0 to 3 (1).", "value"},
+        {"fps", "Frame rate limit, 1 to 60 (12).", "rate"}
+    });
+    parser.process(app);
+    if (!parser.positionalArguments().isEmpty() ||
+        int(parser.isSet("preview")) + parser.isSet("stop") + parser.isSet("toggle") > 1)
+        parser.showHelp(1);
+
+    const bool wallpaper = !parser.isSet("preview");
+    QLocalServer server;
+    if (wallpaper) {
+        const auto socket = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
+                            + "/moonscape.sock";
+        QLocalSocket peer;
+        peer.connectToServer(socket);
+        if (peer.waitForConnected(500)) {
+            if (!parser.isSet("toggle") && !parser.isSet("stop")) {
+                qCritical("Already running. Use --stop before changing settings.");
+                return 1;
+            }
+            peer.write("stop\n");
+            return peer.waitForBytesWritten(1000) ? 0 : 1;
+        }
+        if (parser.isSet("stop")) return 0;
+        if (!app.platformName().startsWith("wayland")) {
+            qCritical("Wallpaper mode requires a Wayland session with layer shell.");
+            return 1;
+        }
+        if (peer.error() == QLocalSocket::ConnectionRefusedError)
+            QLocalServer::removeServer(socket);
+        if (!server.listen(socket)) {
+            qCritical() << server.errorString();
+            return 1;
+        }
+        QObject::connect(&server, &QLocalServer::newConnection, &app, [&] {
+            auto *client = server.nextPendingConnection();
+            QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
+            QObject::connect(client, &QLocalSocket::readyRead, client, [client] {
+                if (client->canReadLine() && client->readLine() == "stop\n")
+                    QCoreApplication::quit();
+            });
+        });
+    }
+
+    Settings settings;
+    const QString path = parser.value("config");
+    if (parser.isSet("config") && !QFileInfo::exists(path)) {
+        qCritical() << "Missing config file" << path;
+        return 1;
+    }
+    if (auto error = settings.read(path, parser); !error.isEmpty()) {
+        qCritical().noquote() << error;
+        return 1;
+    }
+    Backend backend(settings, wallpaper);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -43,6 +123,23 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+
+    auto *view = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (!view) return 1;
+    if (wallpaper) {
+        using Layer = LayerShellQt::Window;
+        view->setFlags(Qt::FramelessWindowHint | Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
+        view->resize(app.primaryScreen()->size());
+        auto *layer = Layer::get(view);
+        layer->setScope("moonscape");
+        layer->setLayer(Layer::LayerBackground);
+        layer->setAnchors(Layer::Anchors(Layer::AnchorTop) | Layer::AnchorBottom | Layer::AnchorLeft | Layer::AnchorRight);
+        layer->setExclusiveZone(-1);
+        layer->setKeyboardInteractivity(Layer::KeyboardInteractivityNone);
+        layer->setActivateOnShow(false);
+    }
+    QObject::connect(view, &QQuickWindow::frameSwapped, &backend, &Backend::framePresented);
+    view->show();
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

@@ -1,7 +1,8 @@
 {
-  "%Ln presses": { "one": "%Ln tryk", "other": "%Ln tryk" },
-  "Count": "Tæl",
-  "Count one more": "Tæl en mere",
-  "Quit": "Afslut",
-  "Show or hide the shortcuts": "Vis eller skjul genvejene"
+  "Pause or resume": "Pause eller fortsæt",
+  "Step through phases": "Skift månefase",
+  "New moon": "Nymåne",
+  "Full moon": "Fuldmåne",
+  "Show or hide the shortcuts": "Vis eller skjul genveje",
+  "Quit": "Afslut"
 }

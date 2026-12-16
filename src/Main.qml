@@ -5,14 +5,13 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 960
-    height: 680
-    minimumWidth: 640
-    minimumHeight: 460
-    visible: true
+    width: 1152
+    height: 720
+    minimumWidth: 480
+    minimumHeight: 320
+    visible: false
     title: "Moonscape"
-    color: theme.background
-
+    color: "#030509"
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent
     Material.background: theme.background
@@ -20,50 +19,33 @@ ApplicationWindow {
 
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; onActivated: backend.primaryAction() }
+    Shortcut { sequence: "?"; enabled: !backend.wallpaper; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequence: "Q"; enabled: !backend.wallpaper; onActivated: Qt.quit() }
+    Shortcut { sequence: "Space"; enabled: !backend.wallpaper; onActivated: backend.togglePause() }
+    Shortcut { sequence: "Left"; enabled: !backend.wallpaper; onActivated: backend.seek(backend.phase - .125) }
+    Shortcut { sequence: "Right"; enabled: !backend.wallpaper; onActivated: backend.seek(backend.phase + .125) }
+    Shortcut { sequence: "N"; enabled: !backend.wallpaper; onActivated: backend.seek(0) }
+    Shortcut { sequence: "F"; enabled: !backend.wallpaper; onActivated: backend.seek(.5) }
 
-    // Right-to-left languages mirror the window; the Translator sets the
-    // application's layout direction.
-    Item {
+    Image { id: surface; visible: false; source: "qrc:/surface.jpg"; mipmap: true }
+    Image { id: terrain; visible: false; source: "qrc:/terrain.png"; mipmap: true }
+    ShaderEffect {
         anchors.fill: parent
-        LayoutMirroring.enabled: win.rightToLeft
-        LayoutMirroring.childrenInherit: true
-
-        // The app's one job goes here.
-        ColumnLayout {
-            anchors.centerIn: parent
-            spacing: 24
-
-            Label {
-                objectName: "count"
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("%Ln presses", "", backend.count)
-                font.pixelSize: 32
-            }
-
-            Button {
-                id: countButton
-                objectName: "countButton"
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Count")
-                highlighted: true
-                // Material.roundedScale isn't inherited, and takes a binding,
-                // not a literal number.
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                onClicked: backend.primaryAction()
-                // A highlighted button colors its caption by Material's own
-                // rule, not Material.foreground, so it can't read on every accent.
-                contentItem: Label {
-                    text: countButton.text
-                    font: countButton.font
-                    color: theme.accentForeground
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
+        property real phase: backend.phase
+        property real aspect: width / Math.max(1, height)
+        property real diameter: backend.diameter
+        property real earthshine: backend.earthshine
+        property real stars: backend.stars
+        property var albedo: surface
+        property var relief: terrain
+        fragmentShader: "qrc:/src/sky.frag.qsb"
+        blending: false
+        layer.enabled: backend.resolution.width > 0
+        layer.textureSize: backend.resolution
+        layer.smooth: true
+        onStatusChanged: if (status === ShaderEffect.Error) {
+            console.error(log)
+            Qt.exit(1)
         }
     }
 
@@ -89,7 +71,10 @@ ApplicationWindow {
 
             Repeater {
                 model: [
-                    { keys: "Space", action: qsTr("Count one more") },
+                    { keys: "Space", action: qsTr("Pause or resume") },
+                    { keys: "←  →", action: qsTr("Step through phases") },
+                    { keys: "N", action: qsTr("New moon") },
+                    { keys: "F", action: qsTr("Full moon") },
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ]

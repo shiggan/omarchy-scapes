@@ -1,3 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#FFD60A"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs>
+  <linearGradient id="night" x2=".3" y2="1"><stop stop-color="#344364"/><stop offset="1" stop-color="#090c1d"/></linearGradient>
+  <linearGradient id="moon" x2=".45" y2="1"><stop stop-color="#fff9e9"/><stop offset="1" stop-color="#9fb6dc"/></linearGradient>
+</defs>
+<circle cx="64" cy="64" r="61" fill="url(#night)"/>
+<path fill="url(#moon)" d="M51 19a47 47 0 1 1-23 74A47 47 0 0 0 51 19"/>
+<path fill="#fff7e4" d="m34 36 3 10 10 3-10 3-3 10-3-10-10-3 10-3Z"/>
+<circle cx="57" cy="69" r="2" fill="#c3d8ff"/>
 </svg>

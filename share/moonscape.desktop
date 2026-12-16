@@ -1,9 +1,18 @@
 [Desktop Entry]
 Type=Application
 Name=Moonscape
-Comment=One line on what it does
-Exec=moonscape %f
+Comment=Toggle the animated Moon wallpaper
+Comment[da]=Slå den animerede månebaggrund til eller fra
+Comment[ar]=تشغيل خلفية القمر المتحركة أو إيقافها
+Exec=moonscape --toggle
 Icon=moonscape
 Terminal=false
 Categories=Utility;
 StartupWMClass=moonscape
+Actions=Preview;
+
+[Desktop Action Preview]
+Name=Preview
+Name[da]=Forhåndsvisning
+Name[ar]=معاينة
+Exec=moonscape --preview

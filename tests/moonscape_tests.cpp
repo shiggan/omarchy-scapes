@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QCommandLineParser>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -169,10 +170,44 @@ class MoonscapeTests : public QObject {
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
-    void primaryActionCounts() {
-        Backend backend;
-        backend.primaryAction();
-        QCOMPARE(backend.count(), 1);
+    void settingsAndOverrides() {
+        QTemporaryDir dir;
+        QCommandLineParser parser;
+        for (QString name : {"duration","phase","fps","stars","earthshine","diameter","resolution"})
+            parser.addOption({name, name, "value"});
+        Settings options;
+        QVERIFY(parser.parse({"moonscape"}));
+        const auto path = dir.filePath("config.ini");
+        QVERIFY(options.read(path,parser).isEmpty());
+        QCOMPARE(options.duration,600.);
+        QVERIFY(options.resolution.isEmpty());
+        QVERIFY(write(path,"duration=3600\nresolution=3840x2160\n"));
+        QVERIFY(parser.parse({"moonscape","--duration","45"}));
+        QVERIFY(options.read(path,parser).isEmpty());
+        QCOMPARE(options.duration,45.);
+        QCOMPARE(options.resolution,QSize(3840,2160));
+        for (QString setting : {"duration=0","fps=nan","resolution=99999x1","resolution=8000x8000","stars=-1"}) {
+            QVERIFY(parser.parse({"moonscape"}));
+            QVERIFY(write(path,setting.toUtf8()));
+            QVERIFY(!options.read(path,parser).isEmpty());
+        }
+    }
+
+    void animationLoopsAndPauses() {
+        Settings settings;
+        settings.start = .96;
+        settings.duration = 1;
+        settings.fps = 10;
+        Backend backend(settings);
+        backend.framePresented();
+        QTRY_VERIFY_WITH_TIMEOUT(backend.phase() < .5, 600);
+        backend.togglePause();
+        const auto phase = backend.phase();
+        backend.framePresented();
+        QTest::qWait(150);
+        QCOMPARE(backend.phase(),phase);
+        backend.togglePause();
+        QTRY_VERIFY(backend.phase() > phase);
     }
 
     void themeFallsBack() {
@@ -383,23 +418,21 @@ private slots:
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
+        window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
-        auto *count = item(window->contentItem(), "count");
-        QVERIFY(count);
         QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("1 press"));
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("2 presses"));
-        QCOMPARE(backend.count(), 2);
-
-        // The caption reads on the accent: black on the fallback yellow.
-        auto *button = item(window->contentItem(), "countButton");
-        QVERIFY(button);
-        QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
-                 theme.accentForeground());
+        QVERIFY(backend.paused());
+        QTest::keyClick(window, Qt::Key_N);
+        QCOMPARE(backend.phase(),0.);
+        QTest::keyClick(window, Qt::Key_Left);
+        QCOMPARE(backend.phase(),.875);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(backend.phase(),0.);
+        QTest::keyClick(window, Qt::Key_F);
+        QCOMPARE(backend.phase(),.5);
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');
