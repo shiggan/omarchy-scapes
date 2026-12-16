@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "shiggan.scapes",
+  "name": "Scapes",
+  "version": "0.1.0",
+  "description": "Run the selected panoramic wallpaper in the desktop session",
+  "author": "shiggan",
+  "kinds": ["service"],
+  "entryPoints": { "service": "Service.qml" }
+}

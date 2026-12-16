@@ -8,6 +8,12 @@ import "Files.js" as Files
 ColumnLayout {
     id: controls
     readonly property var files: Files.files(editor.options.assignments)
+    function validate() {
+        const missing = editor.options.individual
+            ? editor.panels.some(p => !Files.local(files[p.name]))
+            : !Files.local(editor.options.picture)
+        return missing ? qsTr("Choose a picture for every display before saving.") : ""
+    }
     function pan(dx,dy) {
         editor.change({pictureX:Math.max(0, Math.min(1,editor.options.pictureX-dx)),
                        pictureY:Math.max(0, Math.min(1,editor.options.pictureY-dy))})

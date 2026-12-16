@@ -23,12 +23,12 @@ struct Settings {
 
 class Backend : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QVariantMap options READ options CONSTANT)
+    Q_PROPERTY(QVariantMap options READ options NOTIFY optionsChanged)
     Q_PROPERTY(QVariantList detected READ detected NOTIFY displaysChanged)
     Q_PROPERTY(QVariantList panels READ panels NOTIFY displaysChanged)
     Q_PROPERTY(double phase READ phase NOTIFY phaseChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
-    Q_PROPERTY(QSize resolution READ resolution CONSTANT)
+    Q_PROPERTY(QSize resolution READ resolution NOTIFY optionsChanged)
     Q_PROPERTY(QVariantMap catalog READ catalog CONSTANT)
     Q_PROPERTY(bool wallpaper READ wallpaper CONSTANT)
 
@@ -49,9 +49,12 @@ class Backend : public QObject {
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void seek(double phase);
     void framePresented();
+    void apply(Settings next);
 
   signals:
     void displaysChanged();
+    void optionsChanged();
+    void saved();
     void phaseChanged();
     void pausedChanged();
 

@@ -76,7 +76,10 @@ ApplicationWindow {
                     text: qsTr("Save")
                     highlighted: true
                     contentItem: Label { text: parent.text; color: theme.accentForeground; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                    onClicked: win.message = backend.save(win.options, win.panels) || qsTr("Saved. Restart the wallpaper to apply.")
+                    onClicked: {
+                        const warning = controls.item?.validate?.()
+                        win.message = warning || backend.save(win.options, win.panels) || qsTr("Settings saved.")
+                    }
                 }
             }
             Rectangle {

@@ -218,6 +218,55 @@ private slots:
         QCOMPARE(warnings.size(), 0);
     }
 
+    void scenePackages() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("config.ini");
+        Theme theme(dir.path());
+        Backend backend({}, false, path);
+        QQmlApplicationEngine engine;
+        QStringList warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &error : errors)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Editor.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto scenes = backend.catalog();
+        for (const QString id : {"auralis", "vesper", "pictures", "moonscape"}) {
+            QVERIFY(scenes.contains(id));
+            auto options = backend.options();
+            options["scene"] = id;
+            options["kp"] = 7;
+            options["mistPalette"] = 2;
+            options["assignments"] = R"({"DP-1":"/one, two.jpg","DP-2":"/three.png"})";
+            options["picture"] = QFINDTESTDATA("../previews/auralis.png");
+            QVERIFY(window->setProperty("options",options));
+            QCoreApplication::processEvents();
+            QCOMPARE(backend.save(options, {}), QString());
+            Settings loaded;
+            QCommandLineParser parser;
+            QVERIFY(parser.parse({"scapes"}));
+            QCOMPARE(loaded.read(path,parser), QString());
+            QCOMPARE(loaded.scene, id);
+            QCOMPARE(loaded.parameters["assignments"], options["assignments"]);
+            QCOMPARE(loaded.parameters["kp"].toInt(), 7);
+            QCOMPARE(loaded.parameters["mistPalette"].toInt(), 2);
+            backend.apply(loaded);
+        }
+        auto options = backend.options();
+        options["kp"] = 10;
+        QVERIFY(!backend.save(options, {}).isEmpty());
+        options["kp"] = 1;
+        options["scene"] = "../missing";
+        QVERIFY(!backend.save(options, {}).isEmpty());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
     void settingsAndOverrides() {
         QTemporaryDir dir;
         QCommandLineParser parser;

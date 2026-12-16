@@ -70,9 +70,8 @@ int main(int argc, char *argv[]) {
     const bool editor = parser.isSet("configure");
     const bool wallpaper = !editor && !parser.isSet("preview");
     QLocalServer server;
+    const auto socket = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/scapes.sock";
     if (wallpaper) {
-        const auto socket =
-            QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + "/scapes.sock";
         QLocalSocket peer;
         peer.connectToServer(socket);
         if (peer.waitForConnected(500)) {
@@ -95,14 +94,6 @@ int main(int argc, char *argv[]) {
             qCritical() << server.errorString();
             return 1;
         }
-        QObject::connect(&server, &QLocalServer::newConnection, &app, [&] {
-            auto *client = server.nextPendingConnection();
-            QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
-            QObject::connect(client, &QLocalSocket::readyRead, client, [client] {
-                if (client->canReadLine() && client->readLine() == "stop\n")
-                    QCoreApplication::quit();
-            });
-        });
     }
 
     Settings settings;
@@ -119,6 +110,37 @@ int main(int argc, char *argv[]) {
     }
     Theme theme;
     Backend backend(settings, wallpaper, path);
+
+    if (editor) {
+        QObject::connect(&backend, &Backend::saved, &app, [&] {
+            QLocalSocket peer;
+            peer.connectToServer(socket);
+            if (peer.waitForConnected(150)) {
+                peer.write("reload\n");
+                peer.waitForBytesWritten(500);
+            }
+        });
+    } else if (wallpaper) {
+        QObject::connect(&server, &QLocalServer::newConnection, &backend, [&] {
+            auto *client = server.nextPendingConnection();
+            QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
+            QObject::connect(client, &QLocalSocket::readyRead, &backend, [&, client] {
+                if (!client->canReadLine())
+                    return;
+                const auto command = client->readLine();
+                if (command == "stop\n") {
+                    QCoreApplication::quit();
+                } else if (command == "reload\n" && QFileInfo::exists(path)) {
+                    Settings next;
+                    const auto error = next.read(path, parser);
+                    if (error.isEmpty())
+                        backend.apply(next);
+                    else
+                        qWarning().noquote() << error;
+                }
+            });
+        });
+    }
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

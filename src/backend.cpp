@@ -109,7 +109,20 @@ QString Backend::save(const QVariantMap &options, const QVariantList &layout) {
     else
         ini.setValue("layout", QJsonDocument::fromVariant(layout).toJson(QJsonDocument::Compact));
     ini.sync();
-    return ini.status() == QSettings::NoError ? QString() : "Cannot write " + configPath;
+    if (ini.status() != QSettings::NoError)
+        return "Cannot write " + configPath;
+    emit saved();
+    return {};
+}
+
+void Backend::apply(Settings next) {
+    timer.stop();
+    settings = std::move(next);
+    timer.setInterval(qRound(1000.0 / settings.fps));
+    seek(settings.start);
+    emit displaysChanged();
+    emit optionsChanged();
+    framePresented();
 }
 
 void Backend::setTiming(double duration, int fps) {
