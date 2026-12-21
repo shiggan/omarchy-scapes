@@ -59,7 +59,7 @@ int main(int argc, char *argv[]) {
                        {"duration", "Seconds per cycle (600).", "seconds"},
                        {"resolution", "Render size, e.g. 1920x1080 or native.", "size"},
                        {"phase", "Starting point in the cycle, 0 to 1.", "fraction"},
-                       {"fps", "Frame rate limit, 1 to 60 (12).", "rate"}});
+                       {"fps", "Target frame rate, 1 to 60 FPS (12).", "rate"}});
     for (const auto &key : Catalog::get().parameters.keys())
         parser.addOption({key, "Override scene parameter " + key, "value"});
     parser.process(app);

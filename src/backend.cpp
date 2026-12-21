@@ -121,10 +121,10 @@ QString Backend::save(const QVariantMap &options, const QVariantList &layout) {
 }
 
 void Backend::apply(Settings next) {
-    timer.stop();
+    // Editing playback speed or the target rate should not restart the scene.
+    const bool resume = next.scene == settings.scene && next.start == settings.start;
     settings = std::move(next);
-    timer.setInterval(qRound(1000.0 / settings.fps));
-    seek(settings.start);
+    seek(resume ? current : settings.start);
     emit displaysChanged();
     emit optionsChanged();
     framePresented();
@@ -134,30 +134,38 @@ void Backend::setTiming(double duration, int fps) {
     if (duration < 1 || fps < 1 || fps > 60)
         return;
     settings.duration = duration;
-    timer.setInterval(qRound(1000.0 / fps));
+    settings.fps = fps;
     seek(current);
+    framePresented();
 }
 
 Backend::Backend(Settings options, bool wallpaper, QString path)
-    : configPath(path), settings(options), background(wallpaper), current(wrap(options.start)) {
+    : configPath(path), settings(options), background(wallpaper), current(wrap(options.start)),
+      phaseOrigin(current) {
     clock.start();
     timer.setSingleShot(true);
     timer.setTimerType(Qt::PreciseTimer);
-    timer.setInterval(qRound(1000.0 / settings.fps));
     connect(&timer, &QTimer::timeout, this, &Backend::tick);
 }
 
 double Backend::wrap(double phase) { return phase - std::floor(phase); }
 
 void Backend::tick() {
-    current = wrap(settings.start + clock.elapsed() / (1000. * settings.duration));
+    const auto elapsed = clock.elapsed();
+    current = wrap(phaseOrigin + elapsed / (1000. * settings.duration));
+    // Skip any deadlines missed while rendering or hidden.
+    nextFrame = elapsed * settings.fps / 1000 + 1;
     emit phaseChanged();
 }
 
 // Let the compositor throttle rendering when the surface is hidden.
 void Backend::framePresented() {
-    if (!frozen && !timer.isActive())
-        timer.start();
+    if (frozen || timer.isActive())
+        return;
+    // Round each absolute deadline up to a millisecond. Render time and
+    // fractional intervals (e.g. 1000/24 ms) no longer accumulate as drift.
+    const auto deadline = (nextFrame * 1000 + settings.fps - 1) / settings.fps;
+    timer.start(int(qMax<qint64>(0, deadline - clock.elapsed())));
 }
 
 void Backend::togglePause() {
@@ -171,7 +179,9 @@ void Backend::togglePause() {
 }
 
 void Backend::seek(double phase) {
-    settings.start = current = wrap(phase);
+    timer.stop();
+    nextFrame = 1;
+    phaseOrigin = current = wrap(phase);
     clock.restart();
     emit phaseChanged();
 }

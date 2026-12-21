@@ -298,11 +298,41 @@ private slots:
         QVERIFY(options.read(path,parser).isEmpty());
         QCOMPARE(options.duration,45.);
         QCOMPARE(options.resolution,QSize(3840,2160));
-        for (QString setting : {"duration=0","fps=nan","resolution=99999x1","resolution=8000x8000","stars=-1"}) {
+        for (QString setting : {"duration=0","fps=nan","fps=0","fps=61","fps=2.5","resolution=99999x1","resolution=8000x8000","stars=-1"}) {
             QVERIFY(parser.parse({"moonscape"}));
             QVERIFY(write(path,setting.toUtf8()));
             QVERIFY(!options.read(path,parser).isEmpty());
         }
+    }
+
+    void framePacing() {
+        Settings settings;
+        settings.fps = 20;
+        Backend backend(settings);
+        QSignalSpy changes(&backend, &Backend::phaseChanged);
+        QElapsedTimer elapsed;
+        elapsed.start();
+        // Simulate 35 ms of rendering inside each 50 ms frame budget.
+        for (int frame = 1; frame <= 8; ++frame) {
+            QTest::qWait(35);
+            backend.framePresented();
+            backend.framePresented(); // a second monitor shares the same deadline
+            QVERIFY(changes.wait(300));
+            QCOMPARE(changes.size(), frame);
+        }
+        QVERIFY(elapsed.elapsed() >= 390);
+        QVERIFY(elapsed.elapsed() < 600); // waiting a full interval after each swap takes 680 ms
+        QTest::qWait(80);
+        QCOMPARE(changes.size(), 8); // no swaps while hidden
+        const auto phase = backend.phase();
+        settings.fps = 24;
+        backend.apply(settings);
+        QCOMPARE(backend.phase(), phase);
+        QCOMPARE(backend.options().value("fps").toInt(), 24);
+        backend.setTiming(600, 30);
+        QCOMPARE(backend.options().value("fps").toInt(), 30);
+        QVERIFY(changes.wait(200));
+        QVERIFY(backend.phase() > phase);
     }
 
     void animationLoopsAndPauses() {
@@ -371,6 +401,23 @@ private slots:
         auto *picker = window->findChild<QQuickItem *>("picker");
         auto *confirm = window->findChild<QObject *>("confirm");
         QVERIFY(tabs && half && picker && confirm);
+        QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
+        QCOMPARE(tabs->property("currentIndex").toInt(), 2);
+        auto *rate = window->findChild<QQuickItem *>("targetFps");
+        auto *preset = item(window->contentItem(), "fps24");
+        QVERIFY(rate && preset);
+        QVERIFY(QMetaObject::invokeMethod(preset, "click"));
+        QCOMPARE(rate->property("text").toString(), "24");
+        QCOMPARE(backend.options().value("fps").toInt(), 24);
+        rate->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_1);
+        QTest::keyClick(window, Qt::Key_7);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(backend.options().value("fps").toInt(), 17);
+        tabs->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(backend.options().value("fps").toInt(), 12);
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QCOMPARE(tabs->property("currentIndex").toInt(), 1);
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);

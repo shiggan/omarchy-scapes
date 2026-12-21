@@ -65,6 +65,8 @@ class Backend : public QObject {
     bool background;
     bool frozen = false;
     double current;
+    double phaseOrigin;
+    qint64 nextFrame = 1;
     QElapsedTimer clock;
     QTimer timer;
 };

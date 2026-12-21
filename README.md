@@ -88,7 +88,11 @@ Drag the Moon, scroll to zoom or choose **Top half** to align the equator with t
 
 ## Playback and configuration
 
-The default cycle lasts 600 seconds at up to 12 updates per second. Playback allows 1–31536000 seconds and 1–60 fps. Native renders at each output's size. An explicit resolution such as 1920x1080 sets an intermediate texture size per animated output. Lower it or reduce the frame rate to conserve power. Still pictures need no animation.
+Open **Playback** (Ctrl+3) and choose **Target frame rate (FPS)**. Pick 12, 24, 30 or 60, or enter any whole number from 1 to 60 and press Enter. The preview updates immediately. Save with Ctrl+S to apply the target to all animated wallpapers. The default is 12 FPS. You can also set `fps=24` in the configuration or pass `--fps 24`.
+
+Scapes schedules frames against elapsed time and skips missed frames. GPU load, display refresh and compositor throttling can lower the actual rate. Changing the target leaves the animation period alone. The default cycle lasts 600 seconds and supports 1–31536000 seconds.
+
+Native renders at each output's size. An explicit resolution such as 1920x1080 sets an intermediate texture size per animated output. Lower it or reduce the frame rate to conserve power. Still pictures need no animation.
 
 In preview, Space pauses, Left and Right step through the cycle, ? opens help and Q quits. Moonscape adds N for new and F for full. Use `scapes --help` for overrides and `--config PATH` for an existing custom file. Command-line overrides continue to take precedence on reload. See the [sample configuration](config.ini).
 

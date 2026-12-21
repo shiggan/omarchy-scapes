@@ -53,11 +53,12 @@ ApplicationWindow {
         group = ""
         message = ""
         const data = JSON.parse(state)
+        const phaseChanged = options.phase !== data[0].phase
         options = data[0]
         panels = data[1]
         if (description.still && tabs.currentIndex === 2) tabs.currentIndex = 0
         backend.setTiming(options.duration, options.fps)
-        backend.seek(options.phase)
+        if (phaseChanged) backend.seek(options.phase)
     }
     function undo() {
         if (!previous.length) return
@@ -91,7 +92,18 @@ ApplicationWindow {
         stage.selected = 0
         panels = list
     }
+    function targetFps(rate) {
+        if (rate === options.fps) return
+        change({fps: rate})
+        backend.setTiming(options.duration, rate)
+    }
     function save() {
+        if (targetRate.activeFocus && !targetRate.validRate) {
+            targetRate.selectAll()
+            error = true
+            message = qsTr("Enter a whole number from 1 to 60 FPS.")
+            return false
+        }
         toolbar.forceActiveFocus()
         group = ""
         const problem = win.sceneControls?.validate?.() || backend.save(options, panels)
@@ -406,18 +418,49 @@ ApplicationWindow {
                                     } else text = Qt.binding(() => String(win.options.duration))
                                 }
                             }
-                            Label { text: qsTr("Frames per second"); Layout.topMargin: win.style.gap }
-                            Field {
-                                Layout.fillWidth: true
-                                text: String(win.options.fps)
-                                onEditingFinished: {
-                                    const rate = Number(text)
-                                    if (Number.isInteger(rate) && rate >= 1 && rate <= 60) {
-                                        win.change({fps:rate})
-                                        backend.setTiming(win.options.duration, rate)
-                                    } else text = Qt.binding(() => String(win.options.fps))
+                            RowLayout {
+                                Layout.topMargin: win.style.gap
+                                Label {
+                                    id: fpsLabel
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    text: qsTr("Target frame rate (FPS)")
+                                }
+                                Field {
+                                    id: targetRate
+                                    objectName: "targetFps"
+                                    readonly property bool validRate: /^([1-9]|[1-5][0-9]|60)$/.test(text)
+                                    Layout.preferredWidth: theme.textSize * 5
+                                    Accessible.name: fpsLabel.text
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: String(win.options.fps)
+                                    onEditingFinished: {
+                                        if (validRate) {
+                                            win.targetFps(Number(text))
+                                        } else {
+                                            win.error = true
+                                            win.message = qsTr("Enter a whole number from 1 to 60 FPS.")
+                                        }
+                                        text = Qt.binding(() => String(win.options.fps))
+                                    }
                                 }
                             }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: win.style.gap
+                                Repeater {
+                                    model: [12, 24, 30, 60]
+                                    delegate: ActionButton {
+                                        required property int modelData
+                                        Layout.fillWidth: true
+                                        objectName: "fps" + modelData
+                                        text: String(modelData)
+                                        highlighted: win.options.fps === modelData
+                                        onClicked: win.targetFps(modelData)
+                                    }
+                                }
+                            }
+                            Note { text: qsTr("Choose 1–60 FPS. Lower rates save power. The display and GPU can limit the actual rate.") }
                             Label { text: qsTr("Render resolution per display"); Layout.topMargin: win.style.gap }
                             Field {
                                 Layout.fillWidth: true

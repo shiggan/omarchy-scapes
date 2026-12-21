@@ -79,7 +79,6 @@
   "Build measured row": "Build measured row",
   "Use detected layout": "Use detected layout",
   "Cycle length (seconds)": "Cycle length (seconds)",
-  "Frames per second": "Frames per second",
   "Render resolution per display": "Render resolution per display",
   "Use native or a size such as 1920x1080.": "Use native or a size such as 1920x1080.",
   "Drag displays to match their physical positions.": "Drag displays to match their physical positions.",
@@ -91,5 +90,8 @@
   "All files": "All files",
   "Could not listen for the portal file picker response.": "Could not listen for the portal file picker response.",
   "Could not open the picture chooser (%1)": "Could not open the picture chooser (%1)",
-  "Choose a readable local picture.": "Choose a readable local picture."
+  "Choose a readable local picture.": "Choose a readable local picture.",
+  "Target frame rate (FPS)": "Target frame rate (FPS)",
+  "Enter a whole number from 1 to 60 FPS.": "Enter a whole number from 1 to 60 FPS.",
+  "Choose 1–60 FPS. Lower rates save power. The display and GPU can limit the actual rate.": "Choose 1–60 FPS. Lower rates save power. The display and GPU can limit the actual rate."
 }
