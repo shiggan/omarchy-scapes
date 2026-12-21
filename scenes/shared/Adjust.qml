@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+
 ColumnLayout {
     id: adjust
     required property string caption
@@ -9,19 +10,54 @@ ColumnLayout {
     required property real high
     property real step: .01
     Layout.fillWidth: true
-    spacing: 0
+    spacing: 1
     RowLayout {
-        Label { text: adjust.caption; Layout.fillWidth: true }
-        Label { text: Number(editor.options[adjust.key]).toFixed(adjust.step === 1 ? 0 : 2); color: theme.accent }
+        Label {
+            text: adjust.caption
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+        }
+        Label {
+            text: Number(editor.options[adjust.key]).toLocaleString(editor.numberLocale, 'f', adjust.step === 1 ? 0 : 2)
+            color: theme.foreground
+            font.weight: Font.DemiBold
+        }
     }
     Slider {
+        id: slider
         Layout.fillWidth: true
-        from: parent.low; to: parent.high; stepSize: parent.step
-        value: editor.options[parent.key]
+        implicitHeight: Math.max(24, theme.textSize * 2)
+        padding: 0
+        from: adjust.low; to: adjust.high; stepSize: adjust.step
+        value: editor.options[adjust.key]
+        Accessible.name: adjust.caption
         onMoved: {
-            editor.change({[parent.key]: value})
-            if (parent.key === "phase") backend.seek(value)
-            if (parent.key === "fps") backend.setTiming(editor.options.duration, value)
+            editor.change({[adjust.key]: value})
+            if (adjust.key === "phase") backend.seek(value)
+        }
+        background: Rectangle {
+            x: slider.leftPadding
+            y: Math.round((slider.height - height)/2)
+            width: slider.availableWidth
+            height: Math.max(4, Math.round(theme.style.height * .11))
+            radius: Math.min(2,theme.radius)
+            color: theme.style.selected
+            Rectangle {
+                height: parent.height
+                anchors.left: parent.left
+                width: parent.width * slider.position
+                radius: parent.radius
+                color: theme.foreground
+            }
+        }
+        handle: Rectangle {
+            x: slider.leftPadding + slider.visualPosition * (slider.availableWidth-width)
+            y: (slider.height-height)/2
+            width: Math.max(14, Math.round(theme.style.height * .38))
+            height: width; radius: width/2
+            color: slider.visualFocus ? theme.accent : theme.foreground
+            border.width: slider.visualFocus ? 2 : 0
+            border.color: theme.foreground
         }
     }
 }

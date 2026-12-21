@@ -36,6 +36,19 @@ omarchy plugin enable shiggan.scapes
 
 Use `omarchy plugin disable shiggan.scapes` to unload it. The service owns only the renderer process it started. It has no bar widget. The desktop launcher and `scapes --configure` still work independently.
 
+## Omarchy appearance and keyboard controls
+
+Scapes follows the desktop palette, the system monospace font, Hyprland rounding and the active theme’s shell style. Keys in `~/.config/omarchy/shell.toml` override the corresponding theme values. Changes to the palette, shell typography, spacing and control states apply while the editor is open. Scapes does not write to Omarchy’s configuration. The picture chooser uses the desktop file portal.
+
+| Editor shortcut | Action |
+| --- | --- |
+| Ctrl+1 / Ctrl+2 / Ctrl+3 | Open Scene, Displays or Playback |
+| Ctrl+Space | Pause or resume the animated preview |
+| Ctrl+Z / Ctrl+Shift+Z | Undo or redo an editor change |
+| Ctrl+S | Save and reload the running wallpaper |
+| F1 | Show or hide keyboard shortcuts |
+| Ctrl+W / Ctrl+Q | Close the editor, with a prompt for unsaved changes |
+
 ## Arrange displays
 
 ![The Scapes editor with an aurora across two displays](previews/configure.png)

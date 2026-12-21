@@ -36,7 +36,7 @@ Item {
                     y: (modelData.y-root.bounds.y)*desktop.height/root.bounds.height
                     width: modelData.width*desktop.width/root.bounds.width
                     height: modelData.height*desktop.height/root.bounds.height
-                    color: "#06080d"
+                    color: !root.output && (!file || photo.status === Image.Error) ? theme.background : "#06080d"
                     clip: true
                     Image {
                         id: photo
@@ -55,7 +55,7 @@ Item {
                     Text {
                         visible: !root.output && (photo.status === Image.Null || photo.status === Image.Error)
                         anchors.centerIn: parent
-                        color: "#c1cad5"
+                        color: theme.foreground
                         text: photo.status === Image.Error ? qsTr("Could not load picture") : qsTr("Choose a picture")
                     }
                 }

@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -46,6 +47,7 @@ double luminance(const QColor &c) {
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),
       m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+    m_shellConfig = (directory.isEmpty() ? QDir::homePath() + "/.config/omarchy" : directory) + "/shell.toml";
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -198,7 +200,8 @@ void Theme::reload() {
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
-                           m_directory + "/theme", m_directory + "/theme/colors.toml"};
+                           m_directory + "/theme", m_directory + "/theme/colors.toml",
+                           m_directory + "/theme/shell.toml", QFileInfo(m_shellConfig).absolutePath(), m_shellConfig};
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
@@ -206,9 +209,104 @@ void Theme::reload() {
 
     const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;
-    if (palette.colors != m_colors || light != m_light) {
+    // Like Omarchy's Commons/Color.qml, overlay individual user keys on
+    // the theme. A quoted colour can contain # before a trailing comment.
+    QHash<QString, QString> shell;
+    static const QRegularExpression group(R"(^\[([\w-]+)\]\s*(?:#.*)?$)");
+    static const QRegularExpression entry(R"re(^([\w-]+)\s*=\s*(?:["']([^"']+)["']|([^#]+?))\s*(?:#.*)?$)re");
+    for (const auto &path : {m_directory + "/theme/shell.toml", m_shellConfig}) {
+        QFile input(path);
+        if (!input.open(QIODevice::ReadOnly))
+            continue;
+        QString section;
+        while (!input.atEnd()) {
+            const auto line = QString::fromUtf8(input.readLine()).trimmed();
+            if (line.startsWith('[')) {
+                section = group.match(line).captured(1);
+                continue;
+            }
+            const auto match = entry.match(line);
+            if (!section.isEmpty() && match.hasMatch())
+                shell.insert(section + "." + match.captured(1), match.captured(2) + match.captured(3));
+        }
+    }
+    if (palette.colors != m_colors || light != m_light || shell != m_shell) {
+        m_shell = shell;
         m_colors = palette.colors;
         m_light = light;
         emit changed();
     }
+}
+
+// Defaults follow Omarchy's Commons/Style.qml. Keep these in the desktop
+// client so a theme change doesn't require a running Quickshell instance.
+int Theme::textSize() const {
+    const int body = m_shell.value("font.body").toInt();
+    const int base = m_shell.value("font.base-size").toInt();
+    return body > 0 ? body : base > 0 ? base : 12;
+}
+
+QVariantMap Theme::style() const {
+    QVariantMap result;
+    auto number = [&](const QString &key, double fallback) {
+        bool ok;
+        const auto value = m_shell.value(key).toDouble(&ok);
+        return ok && std::isfinite(value) && value >= 0 ? value : fallback;
+    };
+    const double base = std::max(1., number("font.base-size", 12));
+    const bool scaled = !QStringList{"false", "no", "0", "off"}.contains(
+        m_shell.value("spacing.scale-with-font").toLower());
+    const double scale = number("spacing.scale", 1) * (scaled ? base / 12 : 1);
+    auto space = [&](QString key, double fallback) {
+        return qRound(number("spacing." + key, scale * fallback));
+    };
+    result["heading"] = qRound(number("font.heading", base * 4 / 3));
+    result["gap"] = space("control-gap", 8);
+    result["padding"] = space("control-padding-x", 10);
+    result["panel"] = space("panel-padding", 18);
+    result["section"] = space("panel-gap", 14);
+    result["height"] = std::max(textSize() + 6, space("control-height", 28));
+    auto resolve = [&](QString value, QColor fallback) {
+        if (value == "urgent") return color("red");
+        if (value == "text") return foreground();
+        if (value == "hyprland.active-border") {
+            const auto border = QColor::fromString(m_shell.value(value));
+            return border.isValid() ? border : accent();
+        }
+        // Omarchy appends alpha to RGB. QColor expects it before RGB.
+        if (value.startsWith('#') && value.size() == 9)
+            value = "#" + value.right(2) + value.mid(1, 6);
+        if (value == "accent" || value == "foreground" || value == "background") return color(value);
+        const auto c = QColor::fromString(value);
+        return c.isValid() ? c : fallback;
+    };
+    auto alpha = [](QColor c, double a) {
+        c.setAlphaF(c.alphaF() * std::clamp(a, 0., 1.));
+        return c;
+    };
+    auto state = [&](QString name, double fill, double border, int width) {
+        const QString prefix = "controls." + name + "-";
+        const bool inheritHover = name == "pressed" || name == "focus";
+        const auto fallback = inheritHover ? resolve(m_shell.value("controls.hover-cursor-color"), foreground())
+                                           : foreground();
+        const auto tone = resolve(m_shell.value(prefix + "color"), fallback);
+        result[name] = alpha(tone, number(prefix + "fill-alpha", fill));
+        result[name + "Border"] = alpha(resolve(m_shell.value(prefix + "border"), tone),
+                                        number(prefix + "border-alpha", border));
+        result[name + "Width"] = qRound(number(prefix + "border-width", width));
+    };
+    state("normal", .04, .4, 1);
+    state("hover-cursor", .08, .25, result["normalWidth"].toInt());
+    state("focus", number("controls.hover-cursor-fill-alpha", .08),
+          number("controls.hover-cursor-border-alpha", .25), result["hover-cursorWidth"].toInt());
+    state("selected", .18, 1, 0);
+    state("pressed", .22, 0, 0);
+    state("selection", .35, 0, 0);
+    result["popup"] = alpha(resolve(m_shell.value("popups.background"), background()),
+                            number("popups.background-alpha", 1));
+    result["popupText"] = resolve(m_shell.value("popups.text"), foreground());
+    result["popupBorder"] = alpha(resolve(m_shell.value("popups.border"), accent()),
+                                  number("popups.border-alpha", 1));
+    result["popupWidth"] = qRound(number("popups.border-width", 1));
+    return result;
 }

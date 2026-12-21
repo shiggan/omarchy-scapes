@@ -4,6 +4,11 @@
         <file>Layout.js</file>
         <file>Scene.qml</file>
         <file>Editor.qml</file>
+        <file>ui/ActionButton.qml</file>
+        <file>ui/Chrome.qml</file>
+        <file>ui/Picker.qml</file>
+        <file>ui/Field.qml</file>
+        <file>ui/Note.qml</file>
         <file>PanelCanvas.qml</file>
         <file alias="scapes.svg">../share/scapes.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>

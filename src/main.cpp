@@ -17,6 +17,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "portalfilepicker.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -143,11 +144,13 @@ int main(int argc, char *argv[]) {
         });
     }
 
+    PortalFilePicker filePicker;
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
+    engine.rootContext()->setContextProperty("filePicker", &filePicker);
     auto watchScreen = [&](QScreen *screen) {
         QObject::connect(screen, &QScreen::geometryChanged, &backend, &Backend::displaysChanged);
     };

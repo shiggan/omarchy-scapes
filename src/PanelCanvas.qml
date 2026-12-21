@@ -11,7 +11,7 @@ Item {
     property int selected: 0
     property alias content: scene.data
     readonly property rect canvas: Geometry.bounds(panels)
-    readonly property real fit: Math.max(.001, Math.min((width-64)/frame.width, (height-64)/frame.height))
+    readonly property real fit: Math.max(.001, Math.min((width-64)/frame.width, (height-84)/frame.height))
     property rect frame: canvas
     signal moved(int index, int left, int top)
     signal panned(real dx, real dy)
@@ -48,6 +48,7 @@ Item {
     Repeater {
         model: stage.panels.length
         Rectangle {
+            id: displayBox
             required property int index
             readonly property var panel: stage.panels[index]
             x: scene.x + (panel.x-stage.canvas.x)*stage.fit
@@ -56,14 +57,14 @@ Item {
             height: panel.height*stage.fit
             color: "transparent"
             border.width: stage.arranging && index === stage.selected ? 2 : 1
-            border.color: border.width === 2 ? stage.accent : "#6678879a"
+            border.color: border.width === 2 ? stage.accent : theme.style.normalBorder
             Text {
                 visible: stage.arranging
                 x: 10; y: 8
-                color: "white"
+                color: theme.foreground
                 style: Text.Outline
-                styleColor: "black"
-                text: parent.panel.name + "   " + parent.panel.rotation + "°"
+                styleColor: theme.background
+                text: (parent.panel.name || qsTr("Display %1").arg(displayBox.index+1)) + "   " + parent.panel.rotation + "°"
             }
         }
     }

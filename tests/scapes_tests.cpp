@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJSValue>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
@@ -15,6 +16,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "portalfilepicker.h"
 #include "displaylayout.h"
 #include "theme.h"
 #include "translator.h"
@@ -223,6 +225,7 @@ private slots:
         const auto path = dir.filePath("config.ini");
         Theme theme(dir.path());
         Backend backend({}, false, path);
+        PortalFilePicker filePicker;
         QQmlApplicationEngine engine;
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -231,6 +234,7 @@ private slots:
         });
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("filePicker", &filePicker);
         engine.load(QUrl("qrc:/Editor.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
@@ -316,6 +320,93 @@ private slots:
         QCOMPARE(backend.phase(),phase);
         backend.togglePause();
         QTRY_VERIFY(backend.phase() > phase);
+    }
+
+    void liveShellTheme() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        QVERIFY(write(dir.filePath("theme/colors.toml"), "accent = \"#204060\"\n"));
+        QVERIFY(write(dir.filePath("theme/shell.toml"),
+                      "[font]\nbase-size = 15\n[controls]\nnormal-color = accent\n"
+                      "normal-fill-alpha = 0.25\nselected-border = \"#123456\" # ink\n"
+                      "[spacing]\ncontrol-gap = 9\n"));
+        Theme theme(dir.path());
+        QCOMPARE(theme.textSize(), 15);
+        QCOMPARE(theme.style()["height"].toInt(), 35);
+        QCOMPARE(theme.style()["selectedBorder"].value<QColor>(), QColor("#123456"));
+        QCOMPARE(theme.style()["normal"].value<QColor>().alpha(), 64);
+        QCOMPARE(theme.style()["normal"].value<QColor>().blue(), 96);
+        QVERIFY(write(dir.filePath("shell.toml"),
+                      "[font]\nbase-size=18\n[spacing]\nscale-with-font=false\n"
+                      "[controls]\nnormal-fill-alpha = 0.5\n"));
+        QTRY_COMPARE(theme.textSize(), 18);
+        QCOMPARE(theme.style()["height"].toInt(), 28);
+        QCOMPARE(theme.style()["gap"].toInt(), 9);
+        QCOMPARE(theme.style()["normal"].value<QColor>().alpha(), 128);
+        QVERIFY(QFile::remove(dir.filePath("shell.toml")));
+        QTRY_COMPARE(theme.textSize(), 15);
+        QVERIFY(write(dir.filePath("theme/colors.toml"), "accent = '#ff8833'\n"));
+        QTRY_COMPARE(theme.style()["normal"].value<QColor>().red(), 255);
+    }
+
+    void editorKeyboardAndHistory() {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        Backend backend({}, false, dir.filePath("config.ini"));
+        PortalFilePicker filePicker;
+        QQmlApplicationEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("filePicker", &filePicker);
+        engine.load(QUrl("qrc:/Editor.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *tabs = window->findChild<QQuickItem *>("tabs");
+        auto *half = window->findChild<QQuickItem *>("half");
+        auto *picker = window->findChild<QQuickItem *>("picker");
+        auto *confirm = window->findChild<QObject *>("confirm");
+        QVERIFY(tabs && half && picker && confirm);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QCOMPARE(tabs->property("currentIndex").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QCOMPARE(tabs->property("currentIndex").toInt(), 0);
+        QVERIFY(!window->property("dirty").toBool());
+        QVERIFY(QMetaObject::invokeMethod(half, "click"));
+        QVERIFY(window->property("dirty").toBool());
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(!window->property("dirty").toBool());
+        QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QVERIFY(window->property("dirty").toBool());
+        QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!confirm->property("visible").toBool());
+        QVERIFY(window->property("dirty").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, {}, picker->mapToScene(picker->boundingRect().center()).toPoint());
+        QTRY_VERIFY(picker->property("down").toBool());
+        QTest::keyClick(window, Qt::Key_Home);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(window->property("options").value<QJSValue>().property("scene").toString(), "auralis");
+        QCOMPARE(warnings.size(), 0);
+    }
+
+    void picturePickerResponse() {
+        PortalFilePicker picker;
+        QSignalSpy selected(&picker, &FilePicker::openSelected);
+        QSignalSpy failed(&picker, &FilePicker::failed);
+        const QUrl url = QUrl::fromLocalFile(QFINDTESTDATA("../previews/auralis.png"));
+        QVariantMap results{{"uris", QStringList{url.toString()}}};
+        QVERIFY(QMetaObject::invokeMethod(&picker, "handleResponse", Q_ARG(uint, 0), Q_ARG(QVariantMap, results)));
+        QCOMPARE(selected.takeFirst().first().toUrl(), url);
+        results["uris"] = QStringList{"https://example.invalid/photo.png"};
+        QVERIFY(QMetaObject::invokeMethod(&picker, "handleResponse", Q_ARG(uint, 0), Q_ARG(QVariantMap, results)));
+        QCOMPARE(failed.size(), 1);
+        QVERIFY(selected.isEmpty());
     }
 
     void themeFallsBack() {

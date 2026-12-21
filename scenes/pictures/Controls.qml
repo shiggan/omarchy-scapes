@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../shared"
+import "qrc:/ui"
 import "Files.js" as Files
 
 ColumnLayout {
+    spacing: theme.style.section
     id: controls
     readonly property var files: Files.files(editor.options.assignments)
     function validate() {
@@ -21,16 +22,19 @@ ColumnLayout {
     function zoom(factor) {
         editor.change({pictureZoom:Math.max(1,Math.min(6,editor.options.pictureZoom*factor))})
     }
-    FileDialog {
-        id: picker
-        property string output
-        nameFilters: [qsTr("Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.PNG *.JPG *.JPEG)"), qsTr("All files (*)")]
-        onAccepted: {
-            if (output === "") editor.change({picture:selectedFile.toString()})
-            else editor.change({assignments: JSON.stringify(Object.assign({},controls.files,{[output]:selectedFile.toString()}))})
+    property string output
+    Connections {
+        target: filePicker
+        function onOpenSelected(url) {
+            if (!controls.output) editor.change({picture:url.toString()})
+            else editor.change({assignments: JSON.stringify(Object.assign({},controls.files,{[controls.output]:url.toString()}))})
+        }
+        function onFailed(message) {
+            editor.error = true
+            editor.message = message
         }
     }
-    ComboBox {
+    Picker {
         Layout.fillWidth: true
         model: [qsTr("Span all displays"), qsTr("One per display")]
         currentIndex: editor.options.individual
@@ -42,10 +46,10 @@ ColumnLayout {
             required property string modelData
             readonly property string path: modelData ? controls.files[modelData] || "" : editor.options.picture
             Layout.fillWidth: true
-            Button {
+            ActionButton {
                 Layout.fillWidth: true
                 text: parent.modelData || qsTr("Choose panorama")
-                onClicked: { picker.output = parent.modelData; picker.open() }
+                onClicked: { controls.output = parent.modelData; filePicker.openPicture() }
             }
             Label {
                 Layout.fillWidth: true
@@ -54,7 +58,7 @@ ColumnLayout {
             }
         }
     }
-    ComboBox {
+    Picker {
         Layout.fillWidth: true
         model: [qsTr("Fill and crop"), qsTr("Fit entire picture")]
         currentIndex: editor.options.pictureFit
@@ -63,5 +67,5 @@ ColumnLayout {
     Adjust { caption: qsTr("Zoom"); key: "pictureZoom"; low: 1; high: 6 }
     Adjust { caption: qsTr("Horizontal crop"); key: "pictureX"; low: 0; high: 1 }
     Adjust { caption: qsTr("Vertical crop"); key: "pictureY"; low: 0; high: 1 }
-    Button { flat: true; text: qsTr("Reset framing"); onClicked: editor.change({pictureZoom:1,pictureX:.5,pictureY:.5}) }
+    ActionButton { flat: true; text: qsTr("Reset framing"); onClicked: editor.change({pictureZoom:1,pictureX:.5,pictureY:.5}) }
 }

@@ -12,7 +12,9 @@ ApplicationWindow {
     minimumHeight: 320
     visible: false
     title: backend.catalog[backend.options.scene].name
-    color: "#030509"
+    color: theme.background
+    font.family: "monospace"
+    font.pixelSize: theme.textSize
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: theme.accent
     Material.background: theme.background
@@ -21,7 +23,8 @@ ApplicationWindow {
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
 
     readonly property bool animated: !backend.catalog[backend.options.scene].still
-    readonly property var shortcuts: renderer.item?.shortcuts || []
+    readonly property var activeScene: renderer.item
+    readonly property var shortcuts: activeScene?.shortcuts || []
     Shortcut { sequence: "?"; enabled: !backend.wallpaper; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequence: "Q"; enabled: !backend.wallpaper; onActivated: Qt.quit() }
     Shortcut { sequence: "Space"; enabled: !backend.wallpaper && win.animated; onActivated: backend.togglePause() }
@@ -56,10 +59,12 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24
+        Overlay.modal: Rectangle { color: Qt.alpha(theme.background, .72) }
+        padding: theme.style.panel
         background: Rectangle {
-            color: theme.background
-            border.color: theme.colors.selection
+            color: theme.style.popup
+            border.color: theme.style.popupBorder
+            border.width: theme.style.popupWidth
             radius: theme.radius
         }
 
@@ -83,7 +88,7 @@ ApplicationWindow {
                     spacing: 24
 
                     Label {
-                        Layout.preferredWidth: 64
+                        Layout.preferredWidth: theme.textSize * 6
                         text: modelData.keys
                         color: theme.accent
                         font.bold: true
