@@ -1,0 +1,7 @@
+{
+  "skyMode": [1,0,2], "magnitude": [6,0,6.5], "milkyWay": [0.65,0,2],
+  "orbitMode": [0,0,2], "inclination": [30,-90,90], "orbitPhase": [0,-180,180],
+  "orbitPeriod": [120,1,43200], "altitude": [6000,10,500000],
+  "timeMode": [0,0,2], "utc": ["2025-01-01T00:00:00Z"], "timeScale": [60,1,86400],
+  "planets": [1,0,1], "satellites": [1,0,1], "physicalLight": [0,0,1]
+}

@@ -1,0 +1,13 @@
+    mat4 cameraToWorld;
+    mat4 nearby;
+    mat4 outerBodies;
+    mat4 ice;
+    vec3 solarDirection;
+    float physicalLight;
+    float orbitDistance;
+    float focal;
+    float skyMode;
+    float magnitude;
+    float milkyWay;
+    mat4 worldToEarth;
+    mat4 worldToMoon;

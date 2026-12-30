@@ -1,3 +1,8 @@
+#include <QQmlProperty>
+#include <QPainter>
+#include "orbit.h"
+#include <QMatrix4x4>
+#include <QTimeZone>
 #include <QDir>
 #include <QCommandLineParser>
 #include <QFile>
@@ -171,7 +176,263 @@ class ScapesTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void earthSunFollowsUtcAndSeasons() {
+        const auto noon = Backend::sunlight(QDateTime(QDate(2026,6,21), QTime(12,0), QTimeZone::UTC));
+        QVERIFY(qAbs(noon.y()) < 1);
+        QVERIFY(noon.z() > 23 && noon.z() < 24);
+        const auto evening = Backend::sunlight(QDateTime(QDate(2026,12,21), QTime(18,0), QTimeZone::UTC));
+        QVERIFY(qAbs(evening.y()+90) < 1);
+        QVERIFY(evening.z() < -23 && evening.z() > -24);
+    }
+
+    void stormSampling() {
+        const Settings settings;
+        QCOMPARE(settings.parameters["hourlyStorms"].toInt(), 0);
+        const QString prefix = "GLM-L2-LCFA/2026/360/01/";
+        const QDateTime now(QDate(2026,12,26),QTime(1,20),QTimeZone::UTC);
+        QByteArray xml = "<ListBucketResult>";
+        for (int minute = 0; minute < 20; ++minute) {
+            const auto key = prefix + "OR_GLM-L2-LCFA_G18_s202636001" +
+                             QString::number(minute).rightJustified(2,'0') +
+                             "000_e20263600120200_c20263600120209.nc";
+            xml += "<Key>" + key.toUtf8() + "</Key>";
+        }
+        xml += "<Key>unrelated</Key></ListBucketResult>";
+        auto keys = StormMap::samples(xml,prefix,now);
+        QCOMPARE(keys.size(),3);
+        QVERIFY(keys[0].contains("_s20263600119"));
+        QVERIFY(keys[1].contains("_s20263600115"));
+        QVERIFY(keys[2].contains("_s20263600111"));
+        QVERIFY(StormMap::samples(xml,prefix,now.addSecs(3600)).isEmpty());
+        QVERIFY(StormMap::samples(xml,prefix,now.addSecs(-3600)).isEmpty());
+        QVERIFY(StormMap::samples(xml.left(xml.size()-1),prefix,now).isEmpty());
+        QVERIFY(StormMap::samples(xml,"wrong/path/",now).isEmpty());
+        QImage map(720,360,QImage::Format_Grayscale8);
+        map.fill(0);
+        QVERIFY(!StormMap::addFlashes(map,"<html>unavailable</html>"));
+        QVERIFY(!StormMap::addFlashes(map,"\x89HDF\r\n\x1a\ntruncated"));
+    }
+
+    void earthCloudValidation() {
+        Settings settings;
+        QCOMPARE(settings.parameters["cloudMode"].toInt(), 1);
+        QFile map(QFINDTESTDATA("../scenes/earthscape/clouds.jpg"));
+        QVERIFY(map.open(QIODevice::ReadOnly));
+        const auto bytes = map.readAll();
+        QVERIFY(CloudMap::valid(bytes));
+        QVERIFY(!CloudMap::valid(bytes.left(512)));
+        QVERIFY(!CloudMap::valid(QByteArray(4*1024*1024, 'x') + bytes));
+        QVERIFY(!CloudMap::valid("<html>not an image</html>"));
+        QFile wrongSize(QFINDTESTDATA("../scenes/earthscape/lights.jpg"));
+        QVERIFY(wrongSize.open(QIODevice::ReadOnly));
+        QVERIFY(!CloudMap::valid(wrongSize.readAll()));
+    }
+
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+    // Opt in on a machine with an RHI backend. Use separate processes to
+    // measure peak resident memory for each size and sky independently.
+    void skyCapture() {
+        const auto size = qEnvironmentVariable("SCAPES_CAPTURE");
+        if (size.isEmpty()) QSKIP("Set SCAPES_CAPTURE to 1080, 2160 or split for RHI captures");
+        const bool split = size == "split";
+        const int h = size == "2160" ? 2160 : 1080, w = h*16/9;
+        const int span = split ? 2*w+56 : w;
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        Settings settings;
+        settings.scene = "earthscape";
+        settings.parameters.insert({{"timeMode",1},{"skyMode",qEnvironmentVariableIntValue("SCAPES_SKY")},
+            {"orbitMode",1},{"earthSize",1.35},{"earthTilt",38},{"longitude",143},
+            {"latitude",24},{"physicalLight",1},{"altitude",3200},{"earthStars",1.8}});
+        Backend backend(settings);
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        auto *renderer = window->findChild<QQuickItem *>("renderer");
+        QVERIFY(renderer);
+        QQmlProperty::write(renderer,"canvas", QRectF(0,0,span,h));
+        QQmlProperty::write(renderer,"compensate",true);
+        auto panel = [&](int x, int width, int rotation) {
+            QQmlProperty::write(renderer,"panel",QVariantMap{{"x",x},{"y",0},{"width",width},{"height",h},{"rotation",rotation}});
+            window->resize(rotation ? QSize(h,width) : QSize(width,h));
+        };
+        panel(0,w,0);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY(window->rendererInterface()->graphicsApi() != QSGRendererInterface::Software);
+        QTest::qWait(350);
+        const auto left = window->grabWindow();
+        QCOMPARE(renderer->property("canvas").toRectF().width(),double(span));
+        QVERIFY(!left.isNull());
+        auto measure = [&] {
+            QElapsedTimer timer;
+            timer.start();
+            for (int i=0;i<12;++i) window->grabWindow();
+            return timer.nsecsElapsed()/12.e6;
+        };
+        double ms = measure();
+        if (split) {
+            panel(w+56,w,90);
+            QTest::qWait(100);
+            QCOMPARE(renderer->property("turn").toDouble(),90.);
+            auto right = window->grabWindow().transformed(QTransform().rotate(90));
+            ms += measure();
+            panel(0,span,0);
+            QTest::qWait(100);
+            auto full = window->grabWindow();
+            QImage joined(span,h,QImage::Format_RGB32);
+            joined.fill(Qt::black);
+            QPainter painter(&joined);
+            painter.drawImage(0,0,left);
+            painter.drawImage(w+56,0,right);
+            painter.end();
+            QVERIFY(joined.save("split.png"));
+            int changed = 0;
+            for (int y=0;y<h;++y) for (int x=0;x<span;++x) {
+                if (x>=w && x<w+56) continue;
+                auto a = joined.pixelColor(x,y), b = full.pixelColor(x,y);
+                if (qAbs(a.blue()-b.blue())>12 || qAbs(a.red()-b.red())>12 || qAbs(a.green()-b.green())>12)
+                    ++changed;
+            }
+            qInfo() << "pixels differing by >12 levels:" << changed;
+            QVERIFY(changed < w*h/1000);
+        }
+        qInfo() << size << "render and readback ms" << ms;
+    }
+
+    void orbitalCamera_data() {
+        QTest::addColumn<QString>("body");
+        for (const QString body : {"Earth", "Moon", "Mars"})
+            QTest::newRow(qPrintable(body)) << body;
+    }
+
+    void orbitalCamera() {
+        QFETCH(QString, body);
+        // A third body requires only metadata, using the same seven field bindings.
+        auto camera = Catalog::get().scenes["earthscape"].toMap()["camera"].toMap();
+        camera["body"] = body;
+        auto o = Settings().values();
+        o.insert({{"skyMode", 2}, {"orbitMode", 2}, {"timeMode", 1}, {"longitude", 0}, {"latitude", 0},
+                  {"altitude", 1000}, {"inclination", 0}, {"orbitPeriod", 120}});
+        auto pose = [&](double t) { return Orbit::resolve(camera, o, {}, t, .3, 16./9); };
+        auto first = pose(0);
+        QCOMPARE(first, pose(35));
+        QCOMPARE(first["direction"].value<QVector3D>().length(), 1.f);
+        const double radius = Orbit::radiusKm(body);
+        const auto observer = first["observer"].value<QVector3D>() * radius;
+        QVERIFY((observer-QVector3D(radius+1000,0,0)).length() < .01);
+        const auto near = first["nearby"].value<QMatrix4x4>();
+        // Independent geometric ICRF vectors in km from DE421, 2025-01-01 00:00 UTC.
+        const QVector3D moon(152116.876,-307796.342,-166865.163);
+        const QVector3D sun(26732723.2,-132724330,-57534708.4);
+        auto check = [&](QVector3D v, QVector3D expected) {
+            const auto error = qRadiansToDegrees(2*asin((v.normalized()-expected.normalized()).length()/2.));
+            qInfo() << body << "direction error (degrees)" << error;
+            QVERIFY(error < .03);
+        };
+        if (body != "Mars") {
+            const bool earth = body == "Earth";
+            QCOMPARE(near.column(earth ? 2 : 1), QVector4D());
+            check(near.column(earth ? 1 : 2).toVector3D(), (earth ? moon : -moon)-observer);
+            check(near.column(0).toVector3D(), sun-observer-(earth ? QVector3D() : moon));
+        }
+        o["timeMode"] = 2;
+        o["timeScale"] = 60;
+        auto quarter = pose(30);
+        QVERIFY(qAbs(QVector3D::dotProduct(first["direction"].value<QVector3D>(),
+                                          quarter["direction"].value<QVector3D>())) < .0001);
+        o["earthX"] = .2;
+        QCOMPARE(quarter, pose(30));
+        o["altitude"] = 40000;
+        QCOMPARE(quarter["fov"], pose(30)["fov"]);
+        o["orbitMode"] = 1;
+        for (double lat : {-90., 0., 90.}) {
+            o["latitude"] = lat;
+            for (double size : {.05, 32.}) {
+                o["earthSize"] = size;
+                o["earthTilt"] = 85;
+                o["longitude"] = 180;
+                auto a = pose(30);
+                o["longitude"] = -180;
+                auto b = pose(30);
+                QVERIFY((a["direction"].value<QVector3D>()-b["direction"].value<QVector3D>()).length() < .0001);
+            }
+        }
+        QVERIFY(!Orbit::validUtc("2101-01-01T00:00:00Z"));
+        QVERIFY(!Orbit::validUtc("2025-01-01T00:00:00"));
+    }
+
+
+    void celestialNavigation_data() {
+        QTest::addColumn<QString>("id");
+        QTest::newRow("earth") << QString("earthscape");
+        QTest::newRow("moon") << QString("moonscape");
+    }
+
+    void celestialNavigation() {
+        QFETCH(QString, id);
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        Settings initial;
+        initial.scene = id;
+        Backend backend(initial);
+        QQmlApplicationEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *renderer = window->findChild<QQuickItem *>("renderer");
+        QVERIFY(renderer);
+        const auto keys = backend.catalog()[id].toMap()["camera"].toMap();
+        auto value = [&](QString key) {
+            const auto options = renderer->property("options");
+            const auto map = options.metaType() == QMetaType::fromType<QJSValue>()
+                ? options.value<QJSValue>().toVariant().toMap() : options.toMap();
+            return map.value(keys[key].toString()).toDouble();
+        };
+        const QPoint centre(window->width()/2,window->height()/2);
+        auto drag = [&](Qt::MouseButton button, Qt::KeyboardModifiers mods, QPoint delta) {
+            QTest::mousePress(window,button,mods,centre);
+            QTest::mouseMove(window,centre+delta);
+            QTest::mouseRelease(window,button,mods,centre+delta);
+        };
+        const double start = value("longitude");
+        drag(Qt::LeftButton,Qt::NoModifier,{55,0});
+        QVERIFY(value("longitude") < start);
+        QCOMPARE(value("x"),.5);
+        drag(Qt::RightButton,Qt::NoModifier,{55,0});
+        QVERIFY(value("x") > .5);
+        drag(Qt::LeftButton,Qt::ShiftModifier,{50,-55});
+        QVERIFY(value("tilt") > 0 && value("heading") > 0);
+        const double tilt = value("tilt");
+        drag(Qt::MiddleButton,Qt::NoModifier,{0,-25});
+        QVERIFY(value("tilt") > tilt);
+        QTest::keyClick(window,Qt::Key_H);
+        QCOMPARE(value("tilt"),74.);
+        QVERIFY(value("size") >= 4.5);
+        QTest::keyClick(window,Qt::Key_R);
+        QCOMPARE(value("tilt"),0.);
+        QCOMPARE(value("longitude"),start);
+        const auto size = value("size");
+        const QPoint cursor = centre + QPoint(50,0);
+        QWheelEvent wheel(cursor,window->mapToGlobal(cursor),{},QPoint(0,120),
+                          Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+        QCoreApplication::sendEvent(window,&wheel);
+        QCOMPARE(value("size"),size*1.1);
+        QVERIFY(qAbs(value("x")-(.5-5./window->width())) < 1e-6);
+        QCOMPARE(backend.options()["scene"].toString(),id);
+        QCOMPARE(backend.options()[keys["size"].toString()].toDouble(),size);
+        QVERIFY(warnings.isEmpty());
+    }
 
     void splitCanvasEditor() {
         QTemporaryDir dir;
@@ -241,11 +502,17 @@ private slots:
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window));
         const auto scenes = backend.catalog();
-        for (const QString id : {"auralis", "vesper", "pictures", "moonscape"}) {
+        for (const QString id : {"auralis", "vesper", "pictures", "earthscape", "moonscape"}) {
             QVERIFY(scenes.contains(id));
             auto options = backend.options();
             options["scene"] = id;
             options["kp"] = 7;
+            options["longitude"] = -171;
+            options["lightning"] = 1;
+            options["hourlyStorms"] = 1;
+            options["flashBrightness"] = .42;
+            options["flashFrequency"] = .54;
+            options["stormCoverage"] = .35;
             options["mistPalette"] = 2;
             options["assignments"] = R"({"DP-1":"/one, two.jpg","DP-2":"/three.png"})";
             options["picture"] = QFINDTESTDATA("../previews/auralis.png");
@@ -259,6 +526,9 @@ private slots:
             QCOMPARE(loaded.scene, id);
             QCOMPARE(loaded.parameters["assignments"], options["assignments"]);
             QCOMPARE(loaded.parameters["kp"].toInt(), 7);
+            QCOMPARE(loaded.parameters["longitude"].toInt(), -171);
+            for (const auto key : {"lightning","hourlyStorms","flashBrightness","flashFrequency","stormCoverage"})
+                QCOMPARE(loaded.parameters[key].toDouble(), options[key].toDouble());
             QCOMPARE(loaded.parameters["mistPalette"].toInt(), 2);
             backend.apply(loaded);
         }
@@ -281,6 +551,7 @@ private slots:
         const auto path = dir.filePath("config.ini");
         QVERIFY(options.read(path,parser).isEmpty());
         QCOMPARE(options.duration,600.);
+        QCOMPARE(options.parameters["lightning"].toDouble(), 0.);
         QVERIFY(options.resolution.isEmpty());
         auto example = QFINDTESTDATA("../config.ini");
         QVERIFY(!example.isEmpty());
@@ -298,7 +569,8 @@ private slots:
         QVERIFY(options.read(path,parser).isEmpty());
         QCOMPARE(options.duration,45.);
         QCOMPARE(options.resolution,QSize(3840,2160));
-        for (QString setting : {"duration=0","fps=nan","fps=0","fps=61","fps=2.5","resolution=99999x1","resolution=8000x8000","stars=-1"}) {
+        for (QString setting : {"duration=0","fps=nan","fps=0","fps=61","fps=2.5","resolution=99999x1","resolution=8000x8000","stars=-1",
+                                "lightning=3","hourlyStorms=2","flashBrightness=-1","flashFrequency=1.1","stormCoverage=nan"}) {
             QVERIFY(parser.parse({"moonscape"}));
             QVERIFY(write(path,setting.toUtf8()));
             QVERIFY(!options.read(path,parser).isEmpty());
@@ -345,11 +617,19 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(backend.phase() < .5, 600);
         backend.togglePause();
         const auto phase = backend.phase();
+        const auto seconds = backend.playbackSeconds();
+        QVERIFY(seconds > 0.);
         backend.framePresented();
         QTest::qWait(150);
         QCOMPARE(backend.phase(),phase);
+        QCOMPARE(backend.playbackSeconds(),seconds);
         backend.togglePause();
         QTRY_VERIFY(backend.phase() > phase);
+        QVERIFY(backend.playbackSeconds() > seconds);
+        const auto resumed = backend.playbackSeconds();
+        backend.seek(.75);
+        backend.setTiming(600, 30);
+        QCOMPARE(backend.playbackSeconds(), resumed);
     }
 
     void liveShellTheme() {

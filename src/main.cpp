@@ -234,7 +234,8 @@ int main(int argc, char *argv[]) {
         QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
             if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
                 window->grabWindow().save(shot);
-            QCoreApplication::quit();
+            // A screenshot may leave unsaved edits. Skip the interactive close dialog.
+            QCoreApplication::exit(0);
         });
     }
 

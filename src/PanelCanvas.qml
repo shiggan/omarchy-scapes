@@ -9,6 +9,7 @@ Item {
     required property bool arranging
     required property bool reveal
     property int selected: 0
+    readonly property alias composition: scene
     property alias content: scene.data
     readonly property rect canvas: Geometry.bounds(panels)
     readonly property real fit: Math.max(.001, Math.min((width-64)/frame.width, (height-84)/frame.height))
@@ -97,6 +98,6 @@ Item {
         function refit() { stage.frame = Qt.binding(() => stage.canvas) }
         onReleased: refit()
         onCanceled: refit()
-        onWheel: wheel => stage.zoomed(Math.pow(1.1, wheel.angleDelta.y/120))
+        onWheel: wheel => { if (!stage.arranging) stage.zoomed(Math.pow(1.1, wheel.angleDelta.y/120)) }
     }
 }

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "orbit.h"
 #include "displaylayout.h"
 #include <QCommandLineParser>
 #include <QFileInfo>
@@ -61,8 +62,13 @@ QString Settings::parse(const QVariantMap &input) {
         if (!ok || !std::isfinite(n) || n < spec[1].toDouble() || n > spec[2].toDouble())
             return QString("Expected %1 between %2 and %3")
                 .arg(it.key(), spec[1].toString(), spec[2].toString());
+        if (QStringList{"orbitMode", "timeMode", "skyMode", "satellites", "planets", "physicalLight"}.contains(it.key())
+            && n != std::floor(n))
+            return "Expected a whole number for " + it.key();
         parameters[it.key()] = n;
     }
+    if (parameters.contains("utc") && !Orbit::validUtc(parameters["utc"].toString()))
+        return "Expected UTC in 1900–2100, e.g. 2025-01-01T00:00:00Z";
     double rate = fps;
     struct Number {
         QString key;
@@ -152,9 +158,13 @@ double Backend::wrap(double phase) { return phase - std::floor(phase); }
 
 void Backend::tick() {
     const auto elapsed = clock.elapsed();
+    // Short effects keep their real duration across phase loops and speed changes.
+    playbackMs = playbackOriginMs + elapsed;
     current = wrap(phaseOrigin + elapsed / (1000. * settings.duration));
     // Skip any deadlines missed while rendering or hidden.
     nextFrame = elapsed * settings.fps / 1000 + 1;
+    frameTime = QDateTime::currentDateTimeUtc();
+    cachedPose.clear();
     emit phaseChanged();
 }
 
@@ -181,7 +191,35 @@ void Backend::togglePause() {
 void Backend::seek(double phase) {
     timer.stop();
     nextFrame = 1;
+    playbackOriginMs = playbackMs;
     phaseOrigin = current = wrap(phase);
     clock.restart();
+    if (!frozen) frameTime = QDateTime::currentDateTimeUtc();
+    cachedPose.clear();
     emit phaseChanged();
+}
+
+// NOAA fractional-year approximation. Return UTC rotation, subsolar longitude
+// and solar declination in degrees, sampled once per frame for all panels.
+QVector3D Backend::sunlight(const QDateTime &utc) {
+    const double day = utc.time().msecsSinceStartOfDay() / 86400000.;
+    const double g = 2*M_PI*(utc.date().dayOfYear()-1 + day-.5)/utc.date().daysInYear();
+    const double minutes = 229.18*(.000075+.001868*cos(g)-.032077*sin(g)
+                                   -.014615*cos(2*g)-.040849*sin(2*g));
+    const double tilt = .006918-.399912*cos(g)+.070257*sin(g)-.006758*cos(2*g)
+                        +.000907*sin(2*g)-.002697*cos(3*g)+.00148*sin(3*g);
+    return QVector3D(day*360, 180-day*360-minutes/4, tilt*180/M_PI);
+}
+
+bool Backend::validUtc(const QString &text) const { return Orbit::validUtc(text); }
+
+QVariantMap Backend::pose(const QVariantMap &options, double aspect, double frame) {
+    if (poseFrame != frame || poseAspect != aspect || poseOptions != options || cachedPose.isEmpty()) {
+        const auto camera = catalog()[options["scene"].toString()].toMap()["camera"].toMap();
+        cachedPose = Orbit::resolve(camera,options,frameTime,playbackSeconds(),frame,aspect);
+        poseAspect = aspect;
+        poseFrame = frame;
+        poseOptions = options;
+    }
+    return cachedPose;
 }

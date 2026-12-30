@@ -8,6 +8,7 @@ ColumnLayout {
     required property string key
     required property real low
     required property real high
+    property bool logarithmic: false
     property real step: .01
     Layout.fillWidth: true
     spacing: 1
@@ -28,11 +29,13 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: Math.max(24, theme.textSize * 2)
         padding: 0
-        from: adjust.low; to: adjust.high; stepSize: adjust.step
-        value: editor.options[adjust.key]
+        from: adjust.logarithmic ? Math.log(adjust.low) : adjust.low
+        to: adjust.logarithmic ? Math.log(adjust.high) : adjust.high
+        stepSize: adjust.logarithmic ? 0 : adjust.step
+        value: adjust.logarithmic ? Math.log(editor.options[adjust.key]) : editor.options[adjust.key]
         Accessible.name: adjust.caption
         onMoved: {
-            editor.change({[adjust.key]: value})
+            editor.change({[adjust.key]: adjust.logarithmic ? Math.round(Math.exp(value)) : value})
             if (adjust.key === "phase") backend.seek(value)
         }
         background: Rectangle {

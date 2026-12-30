@@ -6,7 +6,7 @@ Scapes is a panoramic wallpaper manager for Wayland and Omarchy. One editor arra
 
 ## Build and run
 
-On Arch, install base-devel, cmake, qt6-base, qt6-declarative, qt6-shadertools, qt6-svg, qt6-wayland and layer-shell-qt. Use a GPU-enabled Qt Quick backend. The tests run offscreen and use Unix sockets for mock Hyprland events.
+On Arch, install base-devel, cmake, qt6-base, qt6-declarative, qt6-shadertools, qt6-svg, qt6-wayland, hdf5 and layer-shell-qt. Use a GPU-enabled Qt Quick backend. The tests run offscreen and use Unix sockets for mock Hyprland events.
 
 ```sh
 bin/test
@@ -80,11 +80,67 @@ Drag the light and scroll to change the scale of the moving layers. Start with S
 
 Choose **Span all displays** for a panorama or **One per display** for separate local files. Select a file for each connector. Fill crops the edges while Fit keeps the whole image. Drag to adjust the crop and scroll to zoom. Framing controls are shared across the chosen images. Files remain in their original locations. Missing files need to be selected again.
 
+### Moving around Earth and the Moon
+
+Use these controls on the editor canvas or in a standalone preview. The editor supports undo and Save. Preview changes last until the window closes. The wallpaper itself ignores clicks.
+
+| Gesture | Result |
+| --- | --- |
+| Left-drag | Turn the globe to bring another region into view |
+| Scroll over the surface | Zoom towards or away from the pointer |
+| Shift + left-drag or middle-drag up and down | Tilt the camera from overhead towards the horizon |
+| Shift + left-drag or middle-drag sideways | Change heading around the selected point |
+| Right-drag | Move the entire composition across displays |
+| H or **Horizon** | Centre the selected region, tilt to 74° and fit the horizon to the panorama |
+| R or **Reset view** | Restore the scene’s default camera while keeping lighting and playback settings |
+
+Choose a region first, press H, then fine-tune the skyline with Shift-drag. Set Earth to **Fixed region** if you want the same place to stay in view. Tilt is a perspective view of the textured sphere. Individual terrain features affect shading but do not change the silhouette.
+
+### Astronomical sky and orbits
+
+Choose **Astronomical sky** in either globe scene. **Stars** adjusts exposure. **Limiting magnitude** admits fainter stars as you raise it. **Milky Way** controls the diffuse Galactic band. Planets include Earth when viewed from the Moon. The satellite layer currently contains the Moon. Both use observer-relative positions. A missing star atlas falls back to the procedural sky. [Catalogue credits and conversion](scenes/shared/ASSETS.md) and [renderer captures and checks](previews/astronomy.md) are included.
+
+```sh
+scapes --preview --scene earthscape --skyMode 2 --physicalLight 1 --orbitMode 1 --earthSize 1.6 --earthTilt 40 --longitude 115 --latitude 6 --altitude 3200 --timeMode 1
+scapes --preview --scene moonscape --skyMode 2 --physicalLight 1 --orbitMode 2 --diameter 1.95 --altitude 4500 --timeMode 2 --timeScale 60
+```
+
+- **Original camera** keeps the old framing and Earth spin settings. Straight-on surfaces remain orthographic. The sky always has a finite field of view. For accurate parallax, use either perspective camera.
+- **Fixed region · perspective** tracks a longitude and latitude as the body rotates. **Free orbit** follows a circular path. Longitude and latitude orient its reference plane, inclination tilts it, and starting orbit angle sets the position at the UTC epoch. Period in minutes and altitude in kilometres are independent artistic choices. Zoom changes the optical field of view. Altitude changes apparent size and parallax. H aims at the limb. R restores the original camera without changing the sky or time.
+- **Real-time UTC** follows the system clock. **Fixed UTC** holds the entered instant. **Accelerated UTC** advances from that instant by the multiplier per second of playback. Enter an ISO timestamp ending in Z, from 1900 through 2100. Invalid dates are rejected and accelerated ephemerides stop at the range boundary. Pause freezes the pose. Real-time mode catches up to UTC on resume.
+- **Physical sunlight** uses the simulated Sun for the host and the other bodies. Artistic lighting retains lunar phase and Earth shadow controls. Sky, orbit and time options are shared across Earth and Moon. Their original camera keys and star exposure remain independent. No network is needed for astronomy. Online weather remains optional.
+
+#### Adding a globe
+
+Start with the Earth or Moon scene. Give the seven camera parameters and brightness unique keys. Set `"body": "Mars", "sky": true, "brightness": "marsStars"` in the camera mapping. The radius table in `src/orbit.cpp` already covers Mars. Extend the shared effect and controls and reuse the shader includes described in AGENTS.md. The Mars test substitutes just the body in a camera manifest.
+
+The pose uses right-handed equatorial J2000 axes (+X at RA 0, +Y at RA 6h, +Z north). Body coordinates are east, north and prime meridian. Camera axes are right, up and backward. Apply tilt about X, heading plus the map offset about Z, negative latitude about X, east longitude about Y, then the body's orientation at UTC. The inverse rotations are transposes. Observer and relative vectors use host radii. The perspective focal length is half the zoom times the shorter canvas dimension, in canvas heights. The vertical field of view is twice atan(0.5/focal). Composition and display compensation affect the image plane only. The shader traces the same perspective ray for the surface and sky.
+
+### Earthscape
+
+![Orbital dawn over Japan and the Pacific](previews/earthscape.png)
+
+Run `./build/scapes --preview --scene earthscape`. In the editor, choose **Reset view** for a centred Earth or **Pacific orbit** for a wide horizon over the Pacific. Pacific orbit also selects a fixed sun angle and region. Right-drag to position Earth, scroll to zoom and set longitude and latitude to choose the region facing the camera. The editor uses 4K textures. The wallpaper and standalone preview switch to 8K surface and light maps for large globes and close views.
+
+Choose **Fixed region** and **Real sunlight** to watch the day pass over one place. The sunlight calculation uses UTC and the season. For a faster animation choose **Rotate per cycle** or **Moving shadow** and adjust the cycle length in Playback.
+
+**Clouds are offline by default.** Choose no clouds, the bundled map or a drifting version without internet access. Selecting **Live clouds** starts an HTTPS request in the preview immediately, even before saving. Only the live mode requests [a global cloud map](https://clouds.matteason.co.uk/images/4096x2048/clouds.jpg) every three hours. The provider sees your IP address. Scapes sends no coordinates, settings or telemetry. All displays share the download. Scapes checks the size and JPEG dimensions before replacing `$XDG_CACHE_HOME/scapes/clouds.jpg` (normally `~/.cache/scapes/clouds.jpg`). If an update fails, it keeps the cached image or uses the bundled map. Choose another cloud mode to stop updates and save to apply the change to a running wallpaper.
+
+**Atmospheric lightning** is off by default. In Earthscape, select it below the cloud controls and adjust flash brightness, frequency and storm coverage. All three sliders range from 0 to 1. Zero on any slider turns off the effect. Flashes follow visible clouds, fade in daylight and pause with playback. Even with Live clouds, the flashes are simulated and use no extra network requests.
+
+**NOAA storm areas · online** is a separate opt-in lightning mode. It downloads a batch of [NOAA GOES-18 and GOES-19 lightning observations](https://registry.opendata.aws/noaa-goes/) every three hours by default. Choose **Refresh hourly** for more frequent checks. Each batch reads two public S3 listings and samples up to three 20-second files per satellite, spaced at least four minutes apart. AWS sees your IP address. The requests do not include your location or viewport. Scapes stores only the derived storm map in its cache and shares it across displays. The cloud map keeps its independent three-hour schedule.
+
+The renderer animates flashes around recent detections in the Americas and parts of the Pacific. Activity stays anchored to geography even with drifting clouds. The newest sample time is in UTC. The file count shows partial downloads. A failed refresh pauses observed flashes until fresh data is available. Sampling can miss storms, and the animation does not reproduce individual strikes. This is a decorative effect.
+
+To preview a storm without changing your wallpaper, run `scapes --preview --scene earthscape --cloudMode 1 --lightning 1 --sunMode 1 --sunAngle 155 --longitude 137 --latitude 10 --earthSpin 0`.
+
+Contains modified EUMETSAT data. [Imagery credits and processing](scenes/earthscape/ASSETS.md).
+
 ### Moonscape
 
 ![Waxing Moon](previews/waxing.png)
 
-Drag the Moon, scroll to zoom or choose **Top half** to align the equator with the lower edge and fill the width. Wide canvases can crop the top as well. Adjust rotation, phase, earthshine and stars. The light sweeps over [NASA-derived terrain](scenes/moonscape/ASSETS.md). See [new moon](previews/new.png) and [full moon](previews/lit.png).
+Drag to explore either side of the Moon, scroll to zoom or choose **Top half** to align the equator with the lower edge and fill the width. Wide canvases can crop the top as well. Adjust rotation, phase, earthshine and stars. The light sweeps over [NASA-derived terrain](scenes/moonscape/ASSETS.md). See [new moon](previews/new.png) and [full moon](previews/lit.png).
 
 ## Playback and configuration
 

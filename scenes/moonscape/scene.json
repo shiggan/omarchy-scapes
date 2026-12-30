@@ -1,8 +1,10 @@
 {
   "default": true,
   "name": "Moonscape",
-  "hint": "Drag the Moon to move it. Scroll to zoom.",
+  "hint": "Drag to turn · Scroll to zoom · Shift-drag to tilt or set heading · Right-drag to move",
+  "camera": {"body": "Moon", "sky": true, "brightness": "stars", "x": "centerX", "y": "centerY", "size": "diameter", "longitude": "moonLongitude", "latitude": "moonLatitude", "heading": "angle", "tilt": "moonTilt", "northOffset": -14},
   "parameters": {
+    "moonLongitude": [0,-180,180], "moonLatitude": [0,-90,90], "moonTilt": [0,0,85],
     "centerX": [0.5, -10, 10], "centerY": [0.5, -10, 10],
     "angle": [0, -360, 360], "diameter": [0.64, 0.05, 32],
     "earthshine": [0.2, 0, 1], "stars": [1, 0, 3]

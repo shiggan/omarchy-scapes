@@ -45,6 +45,7 @@ ApplicationWindow {
         ? backend.panels.find(p => p.name === outputName) : null
     Scene {
         id: renderer
+        objectName: "renderer"
         anchors.fill: parent
         options: backend.options
         panel: win.output || {x: 0, y: 0, width: width, height: height, rotation: 0}
@@ -53,6 +54,14 @@ ApplicationWindow {
         fullSize: true
     }
 
+    CelestialCamera {
+        id: navigation
+        composition: renderer
+        opts: renderer.options
+        description: backend.catalog[backend.options.scene]
+        interactive: !backend.wallpaper && !help.visible
+        onEdited: fields => renderer.options = Object.assign({},renderer.options,fields)
+    }
     Popup {
         id: help
         objectName: "help"
@@ -79,7 +88,10 @@ ApplicationWindow {
                 model: (win.animated ? [
                     { keys: "Space", action: qsTr("Pause or resume") },
                     { keys: "←  →", action: qsTr("Step through phases") }
-                ] : []).concat(win.shortcuts, [
+                ] : []).concat(win.shortcuts, navigation.description.camera ? [
+                    { keys: "H", action: qsTr("Horizon") },
+                    { keys: "R", action: qsTr("Reset view") }
+                ] : [], [
                     { keys: "?", action: qsTr("Show or hide the shortcuts") },
                     { keys: "Q", action: qsTr("Quit") }
                 ])

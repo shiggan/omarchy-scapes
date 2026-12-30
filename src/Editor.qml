@@ -24,6 +24,7 @@ ApplicationWindow {
     property var panels: backend.panels
     readonly property var panel: panels[stage.selected] || {}
     readonly property string unit: panel.unit || "px"
+    readonly property alias camera: navigation
     readonly property var sceneControls: controls.item
     readonly property var description: backend.catalog[options.scene]
     readonly property rect canvas: stage.canvas
@@ -74,10 +75,10 @@ ApplicationWindow {
         following = following.slice(0,-1)
         restore(state)
     }
-    function change(fields) {
+    function change(fields, gesture) {
         const keys = Object.keys(fields)
         if (keys.every(k => fields[k] === options[k])) return
-        record(keys.length === 1 && keys[0] !== "scene" ? keys[0] : "")
+        record(gesture || (keys.length === 1 && keys[0] !== "scene" ? keys[0] : ""))
         options = Object.assign({}, options, fields)
     }
     function editPanel(fields) {
@@ -182,7 +183,8 @@ ApplicationWindow {
                         ["Ctrl+Space", qsTr("Pause or resume")],
                         ["Ctrl+Z", qsTr("Undo")], ["Ctrl+Shift+Z", qsTr("Redo")],
                         ["Ctrl+S", qsTr("Save")], ["Ctrl+W / Q", qsTr("Close")],
-                        ["F1", qsTr("Show or hide the shortcuts")]]
+                        ["F1", qsTr("Show or hide the shortcuts")]].concat(win.description.camera ?
+                               [["H", qsTr("Horizon")], ["R", qsTr("Reset view")]] : [])
                 delegate: RowLayout {
                     required property var modelData
                     Label { text: modelData[0]; Layout.preferredWidth: theme.textSize*11; font.bold: true }
@@ -287,6 +289,14 @@ ApplicationWindow {
                         canvas: stage.canvas
                         panel: stage.canvas
                     }
+                }
+                CelestialCamera {
+                    id: navigation
+                    composition: stage.composition
+                    opts: win.options
+                    description: win.description
+                    interactive: !stage.arranging && !win.modalOpen && !win.typing
+                    onEdited: (fields,gesture) => win.change(fields,gesture)
                 }
                 RowLayout {
                     anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: win.style.panel; rightMargin: win.style.panel }
